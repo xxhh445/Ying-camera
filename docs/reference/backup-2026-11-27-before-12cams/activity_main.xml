@@ -1,0 +1,1194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    tools:context=".ui.activities.MainActivity">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:id="@+id/root"
+        tools:context=".ui.activities.MainActivity">
+
+        <FrameLayout
+            android:id="@+id/main_frame"
+            android:layout_height="match_parent"
+            android:layout_width="match_parent">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/preview_container"
+                android:layout_height="match_parent"
+                android:layout_width="match_parent">
+
+                <androidx.camera.view.PreviewView
+                    android:id="@+id/preview"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    app:layout_constraintDimensionRatio="3:4"
+                    app:layout_constraintVertical_bias="0"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"/>
+
+                <app.grapheneos.camera.ui.QROverlay
+                    android:id="@+id/qr_overlay"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="invisible"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview" />
+
+                <ImageView
+                    android:layout_width="84dp"
+                    android:layout_height="84dp"
+                    android:id="@+id/focusRing"
+                    android:src="@drawable/focus_ring"
+                    android:visibility="invisible"
+                    android:importantForAccessibility="no"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"/>
+
+                <!-- Hides part of focus ring that is outside of the preview by occupying the area below the preview. -->
+                <View
+                    android:id="@+id/bottom_overlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:background="@android:color/black"
+                    app:layout_constraintTop_toBottomOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="parent"/>
+
+                <FrameLayout
+                    android:id="@+id/g_circle_frame"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/g_circle"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:rotation="0"
+                        android:paddingBottom="14sp"
+                        android:layout_marginBottom="9dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/g_circle_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="14sp"
+                            android:layout_marginBottom="4dp"
+                            android:shadowColor="#000000"
+                            android:shadowDx="1.5"
+                            android:shadowDy="1.3"
+                            android:shadowRadius="1.6"
+                            android:textColor="@android:color/white"
+                            android:textAlignment="center"/>
+
+                        <View
+                            android:id="@+id/g_circle_line_x"
+                            android:background="@drawable/white_shadow_rect"
+                            android:layout_width="120dp"
+                            android:layout_gravity="center"
+                            android:layout_height="2dp"/>
+
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/g_circle_line_z"
+                        android:background="@drawable/yellow_shadow_rect"
+                        android:layout_width="100dp"
+                        android:layout_gravity="center"
+                        android:layout_height="1.5dp"/>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:clipToPadding="false"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/g_circle_left_dash"
+                            android:background="@drawable/white_shadow_rect"
+                            android:layout_width="8dp"
+                            android:layout_height="2dp"/>
+
+                        <View
+                            android:background="@android:color/transparent"
+                            android:layout_width="120dp"
+                            android:layout_height="1dp"/>
+
+                        <View
+                            android:id="@+id/g_circle_right_dash"
+                            android:layout_width="8dp"
+                            android:layout_height="2dp"
+                            android:background="@drawable/white_shadow_rect"/>
+
+                    </LinearLayout>
+
+                </FrameLayout>
+
+                <app.grapheneos.camera.ui.CountDownTimerUI
+                    android:id="@+id/c_timer"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone"
+                    android:shadowColor="#000000"
+                    android:shadowDx="1.5"
+                    android:shadowDy="1.3"
+                    android:shadowRadius="1.6"
+                    android:textColor="@android:color/white"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <app.grapheneos.camera.ui.CustomGrid
+                    android:id="@+id/preview_grid"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <ImageView
+                    android:id="@+id/main_overlay"
+                    android:scaleType="fitStart"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:contentDescription="@string/loading_camera"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- ============ v1 胶片机：取景器浮层（轻量近似，最终效果以拍出的 JPEG 为准） ============ -->
+                <!-- 色罩：按胶片机染一点色 -->
+                <View
+                    android:id="@+id/film_tint"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- v1.2 色温罩：暖（橙）/ 冷（蓝），代码按 K 值设颜色和透明度 -->
+                <View
+                    android:id="@+id/film_temp_tint"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:alpha="0"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- v1.2 曝光罩：+EV 白罩提亮 / -EV 黑罩压暗，代码按 EV 设颜色和透明度 -->
+                <View
+                    android:id="@+id/film_exp_tint"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:alpha="0"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- 颗粒浮层：平铺的噪点贴片，代码里做呼吸动画 -->
+                <ImageView
+                    android:id="@+id/film_grain"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:scaleType="fitXY"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- 暗角遮罩 -->
+                <View
+                    android:id="@+id/film_vignette"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:background="@drawable/film_vignette"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+                <!-- 首次启动提示：只显示一次，2 秒后淡出 -->
+                <TextView
+                    android:id="@+id/film_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/film_hint"
+                    android:textSize="14sp"
+                    android:textColor="#F5F1E8"
+                    android:alpha="0.85"
+                    android:visibility="gone"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"/>
+
+                <!-- 拍完的白闪（120ms），在最上层 -->
+                <View
+                    android:id="@+id/film_capture_flash"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:background="@android:color/white"
+                    android:alpha="0"
+                    android:clickable="false"
+                    android:focusable="false"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:weightSum="3"
+            android:layout_above="@id/three_buttons"
+            android:layout_marginBottom="8dp">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/mute_toggle"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@drawable/mic_on"
+                    android:background="@color/red"
+                    app:contentPadding="8dp"
+                    android:layout_gravity="center"
+                    app:shapeAppearance="@style/ShapeAppearance.Image.PILL"
+                    android:tooltipText="@string/tap_to_mute_audio"
+                    android:contentDescription="@string/mute_audio"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"/>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"/>
+
+        </LinearLayout>
+
+        <!-- v1.3 参数行：底片/色温/曝光，插在功能行上方（不改 v1.1 的底部锚点） -->
+        <LinearLayout
+            android:id="@+id/film_param_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_above="@id/film_function_row"
+            android:layout_marginBottom="4dp"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+
+            <!-- 入口行：底片 | 色温 | 曝光（和胶片选择行同一套语言：等宽 14sp，暖白 60%，选中 100% + 琥珀橙短线） -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center">
+
+                <LinearLayout
+                    android:id="@+id/film_film_entry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?actionBarItemBackground"
+                    android:contentDescription="@string/film_param_film">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/film_param_film"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:alpha="0.6"/>
+
+                    <View
+                        android:layout_width="24dp"
+                        android:layout_height="2dp"
+                        android:layout_marginTop="4dp"
+                        android:background="#FF8A3D"
+                        android:visibility="invisible"/>
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/film_temp_entry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="32dp"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?actionBarItemBackground"
+                    android:contentDescription="@string/film_param_temp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/film_ic_temp"
+                            android:importantForAccessibility="no"/>
+
+                        <TextView
+                            android:id="@+id/film_temp_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/film_temp_auto"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="#F5F1E8"
+                            android:alpha="0.6"/>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/film_temp_underline"
+                        android:layout_width="24dp"
+                        android:layout_height="2dp"
+                        android:layout_marginTop="4dp"
+                        android:background="#FF8A3D"
+                        android:visibility="invisible"/>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/film_exp_entry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="32dp"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?actionBarItemBackground"
+                    android:contentDescription="@string/film_param_exp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/film_ic_sun"
+                            android:importantForAccessibility="no"/>
+
+                        <TextView
+                            android:id="@+id/film_exp_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="0"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="#F5F1E8"
+                            android:alpha="0.6"/>
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/film_exp_underline"
+                        android:layout_width="24dp"
+                        android:layout_height="2dp"
+                        android:layout_marginTop="4dp"
+                        android:background="#FF8A3D"
+                        android:visibility="invisible"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 滑条区：平时隐藏，点中入口后 150ms 淡入；再点入口或点取景器空白处收起 -->
+            <LinearLayout
+                android:id="@+id/film_slider_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:paddingHorizontal="24dp"
+                android:paddingTop="8dp">
+
+                <!-- 色温滑条：2500K（冷）— 9000K（暖），左冷右暖 -->
+                <LinearLayout
+                    android:id="@+id/film_temp_slider_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="48dp"
+                        android:layout_height="wrap_content"
+                        android:text="2500K"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:alpha="0.6"/>
+
+                    <SeekBar
+                        android:id="@+id/film_temp_slider"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:min="2500"
+                        android:max="9000"
+                        android:progress="5500"
+                        android:progressTint="#FF8A3D"
+                        android:progressBackgroundTint="#33F5F1E8"
+                        android:thumbTint="#F5F1E8"
+                        android:splitTrack="false"/>
+
+                    <TextView
+                        android:layout_width="48dp"
+                        android:layout_height="wrap_content"
+                        android:text="9000K"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:alpha="0.6"
+                        android:textAlignment="textEnd"/>
+
+                    <TextView
+                        android:id="@+id/film_temp_slider_value"
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/film_temp_auto"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:textAlignment="textEnd"/>
+                </LinearLayout>
+
+                <!-- 色温预设：自动 / 日光 / 冷光 -->
+                <LinearLayout
+                    android:id="@+id/film_temp_presets"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingTop="4dp">
+
+                    <TextView
+                        android:id="@+id/film_preset_auto"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp"
+                        android:text="@string/film_temp_auto"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"/>
+
+                    <TextView
+                        android:id="@+id/film_preset_daylight"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp"
+                        android:text="@string/film_temp_daylight"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"/>
+
+                    <TextView
+                        android:id="@+id/film_preset_cool"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp"
+                        android:text="@string/film_temp_cool"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"/>
+                </LinearLayout>
+
+                <!-- 曝光滑条：-2 ~ +2 EV，步进 1/3（progress 0..12，EV = (p - 6) / 3） -->
+                <LinearLayout
+                    android:id="@+id/film_exp_slider_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="48dp"
+                        android:layout_height="wrap_content"
+                        android:text="-2"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:alpha="0.6"/>
+
+                    <SeekBar
+                        android:id="@+id/film_exp_slider"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:min="0"
+                        android:max="12"
+                        android:progress="6"
+                        android:progressTint="#FF8A3D"
+                        android:progressBackgroundTint="#33F5F1E8"
+                        android:thumbTint="#F5F1E8"
+                        android:splitTrack="false"/>
+
+                    <TextView
+                        android:layout_width="48dp"
+                        android:layout_height="wrap_content"
+                        android:text="+2"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:alpha="0.6"
+                        android:textAlignment="textEnd"/>
+
+                    <TextView
+                        android:id="@+id/film_exp_slider_value"
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:text="0"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="#F5F1E8"
+                        android:textAlignment="textEnd"/>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- v1.3 功能行：闪光灯 | 前后切换 | 设置（只有已有功能，不做假按钮） -->
+        <LinearLayout
+            android:id="@+id/film_function_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_above="@id/film_selector"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <LinearLayout
+                android:id="@+id/film_flash_button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?actionBarItemBackground">
+
+                <ImageView
+                    android:id="@+id/film_flash_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/flash_off"
+                    android:importantForAccessibility="no"/>
+
+                <TextView
+                    android:id="@+id/film_flash_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/flash_off"
+                    android:textSize="10sp"
+                    android:textColor="#F5F1E8"/>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/film_settings_button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?actionBarItemBackground">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/settings_icon"
+                    android:importantForAccessibility="no"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/film_settings"
+                    android:textSize="10sp"
+                    android:textColor="#F5F1E8"/>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- v1.3 胶片选择行：横滑一排相机卡片，条目由代码按 FilmLooks.ALL 生成。
+             高 96dp：卡通 40dp + 代号 + 影调小字 + 上下各 6dp 内边距刚好放下；
+             48dp 时影调小字会被裁掉，12 台以后靠小字区分必须完整显示 -->
+        <HorizontalScrollView
+            android:id="@+id/film_selector"
+            android:layout_width="match_parent"
+            android:layout_height="96dp"
+            android:layout_above="@id/three_buttons"
+            android:layout_marginBottom="8dp"
+            android:scrollbars="none"
+            android:overScrollMode="never">
+
+            <LinearLayout
+                android:id="@+id/film_selector_row"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="horizontal"/>
+
+        </HorizontalScrollView>
+
+        <LinearLayout
+            android:id="@+id/three_buttons"
+            android:layout_height="wrap_content"
+            android:layout_width="match_parent"
+            android:orientation="horizontal"
+            android:weightSum="3"
+            android:layout_alignParentBottom="true"
+            android:layout_marginBottom="12dp"
+            android:visibility="invisible"
+            android:baselineAligned="false">
+
+            <FrameLayout
+                android:id="@+id/third_option"
+                android:layout_weight="1"
+                android:layout_width="match_parent"
+                android:layout_height="96dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no">
+
+                <!-- v1.2：左下角缩略图只有这一层圆角方形照片（ShapeAppearance.Film.Thumb
+                     自带 12dp 圆角 + 白色 2dp 描边）；底包的两个圆形环（white_option_circle /
+                     third_circle）已删掉，框和照片不再对不上。注意：VideoCaptureActivity
+                     里原来引用 white_option_circle 的代码也同步删了。 -->
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/image_preview"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:src="@drawable/circle"
+                    android:layout_gravity="center"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearance="@style/ShapeAppearance.Film.Thumb"
+                    android:importantForAccessibility="no"/>
+
+                <ProgressBar
+                    android:indeterminateDrawable="@drawable/progress_bar_style"
+                    android:id="@+id/preview_loading"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone"
+                    android:indeterminate="true"/>
+
+                <ImageView
+                    android:id="@+id/play_preview"
+                    android:visibility="invisible"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@drawable/play"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/play_preview"/>
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_weight="1"
+                android:layout_width="match_parent"
+                android:layout_height="84dp"
+                android:layout_gravity="center">
+
+                <ImageButton
+                    android:id="@+id/capture_button"
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/film_shutter"
+                    android:background="@null"
+                    android:contentDescription="@string/capture"/>
+
+                <ImageButton
+                    android:id="@+id/confirm_button"
+                    android:visibility="invisible"
+                    android:layout_width="84dp"
+                    android:layout_height="84dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/done"
+                    android:background="@drawable/cbutton_bg"
+                    android:contentDescription="@string/confirm"/>
+
+                <!-- Sp usage was ignore because -->
+                <TextView
+                    android:id="@+id/capture_button_text"
+                    android:layout_height="wrap_content"
+                    android:layout_width="wrap_content"
+                    android:layout_gravity="center"
+                    android:textSize="28dp"
+                    android:textStyle="bold"
+                    android:textColor="#333"
+                    tools:ignore="SpUsage"/>
+
+                <!-- Decoration drawn over the capture button, which announces the cancel itself -->
+                <ImageView
+                    android:id="@+id/capture_button_cross"
+                    android:layout_height="36dp"
+                    android:layout_width="36dp"
+                    android:src="@drawable/cancel"
+                    android:layout_gravity="center"
+                    android:visibility="invisible"
+                    android:importantForAccessibility="no"/>
+
+                <ImageView
+                    android:id="@+id/mic_off"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:src="@drawable/mic_off"
+                    android:alpha="0.8"
+                    android:visibility="gone"
+                    android:contentDescription="@string/rec_without_audio"/>
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/flip_camera_circle"
+                android:layout_weight="1"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_gravity="center">
+
+                <ImageView
+                    android:id="@+id/flip_camera_icon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:src="@drawable/circle"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"/>
+
+                <ImageView
+                    android:id="@+id/flip_camera_icon_content"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_flip_rear"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/flip_camera"/>
+
+                <!-- CaptureActivity（拍完确认页）用它当“重拍”按钮，MainActivity 里不显示 -->
+                <ImageView
+                    android:id="@+id/retake_icon"
+                    android:visibility="invisible"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@drawable/retake"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/retake"/>
+
+            </FrameLayout>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/zoom_bar_panel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="16dp"
+            android:visibility="gone"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/zoom_in_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:src="@drawable/zoom_in"
+                android:layout_marginBottom="10dp"
+                android:importantForAccessibility="no"/>
+
+            <app.grapheneos.camera.ui.seekbar.ZoomBar
+                android:id="@+id/zoom_bar"
+                android:layout_width="wrap_content"
+                android:progressTint="@android:color/transparent"
+                android:layout_height="250dp"
+                android:contentDescription="@string/zoom"/>
+
+            <ImageView
+                android:id="@+id/zoom_out_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:src="@drawable/zoom_out"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="32dp"
+                android:layout_gravity="center_horizontal"
+                android:importantForAccessibility="no"/>
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/exposure_bar_panel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="16dp"
+            android:visibility="gone"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/exposure_plus_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:src="@drawable/exposure_plus"
+                android:layout_marginBottom="8dp"
+                android:importantForAccessibility="no"/>
+
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="250dp">
+
+                <View
+                    android:layout_width="8dp"
+                    android:layout_height="1dp"
+                    android:layout_gravity="center"
+                    android:background="#99ffffff"/>
+
+                <app.grapheneos.camera.ui.seekbar.ExposureBar
+                    android:id="@+id/exposure_bar"
+                    android:layout_width="wrap_content"
+                    android:progressTint="@android:color/transparent"
+                    android:thumb="@drawable/exposure_thumb"
+                    android:layout_height="250dp"
+                    android:contentDescription="@string/exposure_compensation"/>
+
+            </FrameLayout>
+
+            <ImageView
+                android:id="@+id/exposure_neg_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:src="@drawable/exposure_neg"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="24dp"
+                android:layout_gravity="center_horizontal"
+                android:importantForAccessibility="no"/>
+
+        </LinearLayout>
+
+        <app.grapheneos.camera.ui.BottomTabLayout
+            android:id="@+id/camera_mode_tabs"
+            android:visibility="gone"
+            android:layout_alignParentBottom="true"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            app:tabPaddingStart="16dp"
+            app:tabPaddingEnd="16dp"
+            app:tabRippleColor="@android:color/transparent"
+            app:tabIndicatorFullWidth="false"
+            app:tabIndicatorAnimationMode="linear"
+            app:tabMode="auto"
+            app:tabIndicator="@drawable/mode_indicator"
+            android:overScrollMode="never"
+            app:tabIndicatorHeight="30dp"
+            app:tabTextColor="@android:color/white"
+            app:tabSelectedTextColor="?attr/colorOnPrimary"
+            android:background="@android:color/transparent"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="4dp" />
+
+        <FrameLayout
+            android:layout_height="26dp"
+            android:layout_width="26dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginTop="16dp"
+            android:layout_alignParentTop="true"
+            android:layout_alignParentEnd="true">
+
+            <ImageView
+                android:id="@+id/cancel_button"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="?actionBarItemBackground"
+                android:importantForAccessibility="no"
+                android:contentDescription="@string/cancel"/>
+
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/settings_option"
+            android:layout_alignParentTop="true"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            tools:visibility="visible"
+            android:paddingHorizontal="16dp"
+            android:background="@null"
+            android:src="@drawable/settings_icon"
+            android:contentDescription="@string/settings"/>
+
+        <TextView
+            android:id="@+id/timer"
+            android:layout_marginEnd="12dp"
+            android:layout_marginTop="12dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:background="@drawable/timer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_above="@id/three_buttons"
+            android:layout_centerHorizontal="true"
+            android:visibility="gone"
+            android:textColor="@android:color/white"
+            android:textSize="16sp"
+            android:text="@string/start_value_timer"/>
+
+        <LinearLayout
+            android:id="@+id/qr_scan_toggles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginHorizontal="@dimen/settings_dialog_padding_horizontal"
+            android:gravity="center"
+            android:visibility="gone"
+            android:baselineAligned="false">
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+
+                    <app.grapheneos.camera.ui.QRToggle
+                        android:id="@+id/qr_scan_toggle"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:layout_gravity="center"
+                        android:src="@drawable/qr_code"
+                        app:shapeAppearance="@style/ShapeAppearance.Image.PILL"
+                        android:contentDescription="@string/qr_scan"/>
+
+                    <TextView
+                        android:alpha="0.8"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:shadowColor="#000000"
+                        android:shadowDx="1.5"
+                        android:shadowDy="1.3"
+                        android:shadowRadius="1.6"
+                        android:layout_marginTop="8dp"
+                        android:textAlignment="center"
+                        android:layout_gravity="center"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:text="@string/qr_scan"
+                        android:textColor="@android:color/white"
+                        android:importantForAccessibility="no"/>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+
+                    <app.grapheneos.camera.ui.QRToggle
+                        android:id="@+id/data_matrix_toggle"
+                        android:layout_gravity="center"
+                        android:src="@drawable/data_matrix"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        app:shapeAppearance="@style/ShapeAppearance.Image.PILL"
+                        android:contentDescription="@string/data_matrix"/>
+
+                    <TextView
+                        android:alpha="0.8"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:shadowColor="#000000"
+                        android:shadowDx="1.5"
+                        android:shadowDy="1.3"
+                        android:shadowRadius="1.6"
+                        android:textAlignment="center"
+                        android:layout_marginTop="8dp"
+                        android:layout_gravity="center"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:text="@string/data_matrix"
+                        android:textColor="@android:color/white"
+                        android:importantForAccessibility="no"/>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+
+                    <app.grapheneos.camera.ui.QRToggle
+                        android:id="@+id/aztec_toggle"
+                        android:layout_gravity="center"
+                        android:src="@drawable/aztec"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        app:shapeAppearance="@style/ShapeAppearance.Image.PILL"
+                        android:contentDescription="@string/aztec_code"/>
+
+                    <TextView
+                        android:alpha="0.8"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:shadowColor="#000000"
+                        android:shadowDx="1.5"
+                        android:shadowDy="1.3"
+                        android:shadowRadius="1.6"
+                        android:textAlignment="center"
+                        android:layout_marginTop="8dp"
+                        android:layout_gravity="center"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:text="@string/aztec_code"
+                        android:textColor="@android:color/white"
+                        android:importantForAccessibility="no"/>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+
+                <app.grapheneos.camera.ui.QRToggle
+                    android:id="@+id/pdf417_toggle"
+                    android:layout_gravity="center"
+                    android:src="@drawable/pdf417"
+                    android:layout_width="@dimen/qr_toggle_button_size"
+                    android:layout_height="@dimen/qr_toggle_button_size"
+                    app:shapeAppearance="@style/ShapeAppearance.Image.PILL"
+                    android:contentDescription="@string/pdf_417"/>
+
+                <TextView
+                    android:alpha="0.8"
+                    android:layout_width="@dimen/qr_toggle_button_size"
+                    android:layout_height="@dimen/qr_toggle_button_size"
+                    android:shadowColor="#000000"
+                    android:shadowDx="1.5"
+                    android:shadowDy="1.3"
+                    android:shadowRadius="1.6"
+                    android:textAlignment="center"
+                    android:layout_marginTop="8dp"
+                    android:layout_gravity="center"
+                    android:textStyle="bold"
+                    android:textSize="13sp"
+                    android:text="@string/pdf_417"
+                    android:textColor="@android:color/white"
+                    android:importantForAccessibility="no"/>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+
+                    <ImageView
+                        android:id="@+id/more_options"
+                        android:src="@drawable/more_options"
+                        android:layout_gravity="center"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:contentDescription="@string/more_options"/>
+
+                    <TextView
+                        android:alpha="0.8"
+                        android:layout_width="@dimen/qr_toggle_button_size"
+                        android:layout_height="@dimen/qr_toggle_button_size"
+                        android:layout_marginTop="8dp"
+                        android:textAlignment="center"
+                        android:layout_gravity="center"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        android:shadowColor="#000000"
+                        android:shadowDx="1.5"
+                        android:shadowDy="1.3"
+                        android:shadowRadius="1.6"
+                        android:text="@string/more_options"
+                        android:textColor="@android:color/white"
+                        android:importantForAccessibility="no"/>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </RelativeLayout>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
