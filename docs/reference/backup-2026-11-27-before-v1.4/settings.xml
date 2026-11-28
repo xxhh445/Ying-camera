@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.4 简化设置：只有 4 项中文设置（水印 / 辅助线 / 保存位置信息 / 保留原始照片）。
+     原相机底包的顶栏图标组（位置/画幅/手电/闪光/网格）和滚动列表（自拍补光/日期戳/
+     视频画质/录音/防抖/对焦锁定/对焦超时/倒计时）全部去掉；“更多设置”入口也去掉。 -->
+<app.grapheneos.camera.ui.SettingsFrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <View
+        android:id="@+id/background"
+        android:layout_height="match_parent"
+        android:layout_width="match_parent"/>
+
+    <RelativeLayout
+        android:id="@+id/settings_frame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:id="@+id/settings_dialog"
+            android:layout_centerInParent="true"
+            android:layout_marginHorizontal="@dimen/settings_dialog_horizontal_margin"
+            android:layout_gravity="center_vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="@dimen/settings_dialog_padding_vertical"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            tools:ignore="UselessParent">
+
+            <ScrollView
+                android:id="@+id/settings_scrollview"
+                android:layout_height="wrap_content"
+                android:layout_width="wrap_content"
+                android:fadeScrollbars="false">
+
+                <LinearLayout
+                    android:id="@+id/settings_scrollview_content"
+                    android:paddingHorizontal="@dimen/settings_dialog_padding_horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- 水印：占位行，自定义水印下个版本再做，点一下提示 -->
+                    <LinearLayout
+                        android:id="@+id/film_watermark_setting"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/settings_dialog_menu_item_height"
+                        android:paddingVertical="@dimen/settings_dialog_menu_item_vertical"
+                        android:paddingHorizontal="@dimen/settings_dialog_menu_item_horizontal"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?actionBarItemBackground">
+
+                        <TextView
+                            android:layout_height="wrap_content"
+                            android:layout_width="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="@string/film_settings_watermark"/>
+
+                        <TextView
+                            android:layout_height="wrap_content"
+                            android:layout_width="match_parent"
+                            android:layout_gravity="center_vertical"
+                            android:gravity="end"
+                            android:text="@string/film_settings_watermark_soon"
+                            android:textSize="13sp"
+                            android:alpha="0.6"/>
+
+                    </LinearLayout>
+
+                    <!-- 辅助线：开关，开 = 三宫格，关 = 无 -->
+                    <LinearLayout
+                        android:id="@+id/film_grid_setting"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/settings_dialog_menu_item_height"
+                        android:paddingVertical="@dimen/settings_dialog_menu_item_vertical"
+                        android:paddingHorizontal="@dimen/settings_dialog_menu_item_horizontal"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_height="wrap_content"
+                            android:layout_width="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="@string/film_settings_grid"/>
+
+                        <LinearLayout
+                            android:id="@+id/film_grid_switch_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="end|center_vertical">
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/film_grid_switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/settings_dialog_switch_height"
+                                android:scaleX="@integer/settings_dialog_switch_scale"
+                                android:scaleY="@integer/settings_dialog_switch_scale"
+                                android:checked="false"
+                                android:contentDescription="@string/film_settings_grid"/>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <!-- 保存位置信息：开关 -->
+                    <LinearLayout
+                        android:id="@+id/film_location_setting"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/settings_dialog_menu_item_height"
+                        android:paddingVertical="@dimen/settings_dialog_menu_item_vertical"
+                        android:paddingHorizontal="@dimen/settings_dialog_menu_item_horizontal"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_height="wrap_content"
+                            android:layout_width="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="@string/film_settings_location"/>
+
+                        <LinearLayout
+                            android:id="@+id/film_location_switch_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="end|center_vertical">
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/film_location_switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/settings_dialog_switch_height"
+                                android:scaleX="@integer/settings_dialog_switch_scale"
+                                android:scaleY="@integer/settings_dialog_switch_scale"
+                                android:checked="false"
+                                android:contentDescription="@string/film_settings_location"/>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <!-- 保留原始照片：开关，开 = 同时存一张没加影调的原片 -->
+                    <LinearLayout
+                        android:id="@+id/film_keep_original_setting"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/settings_dialog_menu_item_height"
+                        android:paddingVertical="@dimen/settings_dialog_menu_item_vertical"
+                        android:paddingHorizontal="@dimen/settings_dialog_menu_item_horizontal"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_height="wrap_content"
+                            android:layout_width="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="@string/film_settings_keep_original"/>
+
+                        <LinearLayout
+                            android:id="@+id/film_keep_original_switch_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="end|center_vertical">
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/film_keep_original_switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/settings_dialog_switch_height"
+                                android:scaleX="@integer/settings_dialog_switch_scale"
+                                android:scaleY="@integer/settings_dialog_switch_scale"
+                                android:checked="false"
+                                android:contentDescription="@string/film_settings_keep_original"/>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <!-- Extra padding for the bottom of the list -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="8dp" />
+
+                </LinearLayout>
+
+            </ScrollView>
+
+        </LinearLayout>
+
+    </RelativeLayout>
+
+</app.grapheneos.camera.ui.SettingsFrameLayout>

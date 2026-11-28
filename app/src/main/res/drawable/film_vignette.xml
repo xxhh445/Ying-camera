@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1 胶片机取景器暗角遮罩：中心透明、四周渐黑。不透明度由代码按胶片机调。 -->
+<shape
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="100%"
+        android:centerX="0.5"
+        android:centerY="0.5"
+        android:startColor="#00000000"
+        android:centerColor="#00000000"
+        android:endColor="#CC000000" />
+</shape>
