@@ -1,5 +1,6 @@
 package app.grapheneos.camera
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
@@ -18,6 +19,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.Button
 import androidx.annotation.StringRes
@@ -74,6 +76,7 @@ import com.lin.filmcam.film.FilmController
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 // note that enum constant name is used as a name of a SharedPreferences instance
 enum class CameraMode(val extensionMode: Int, val uiName: Int) {
@@ -1569,12 +1572,12 @@ class CamConfig(private val mActivity: MainActivity) {
     // Start the camera with latest hard configuration
     @SuppressLint("RestrictedApi")
     /**
-     * 当前焦段对应的相机变焦倍率（v1.12，六档焦段）：
-     * 14mm = 0.6x（超广角原生镜头），120mm = 5x（潜望长焦原生镜头），
-     * 24/35/50/85mm = 1x（主摄；35/50/85 靠软件裁切，不靠变焦）。
-     * 逻辑相机的 zoom ratio 就是换镜头的开关——HAL 会在 0.6x 切超广角、
-     * 5x 切长焦。倍率会被夹到当前相机的实际 zoom 范围内（设备不支持
-     * 0.6x/5x 时自动回落，不会报错；回落会打一条警告日志）。
+     * 当前焦段对应的相机变焦倍率（v1.12，查动态焦段表）：
+     * 原生档 = 该镜头等效 / 主摄等效（15 Pro 上 14mm ≈ 0.58x 超广角、
+     * 120mm = 5x 潜望长焦），中间档 = 底镜头的倍率（靠软件裁切，不靠变焦）。
+     * 逻辑相机的 zoom ratio 就是换镜头的开关——HAL 会在超广角比值切超广角、
+     * 长焦比值切长焦。倍率会被夹到当前相机的实际 zoom 范围内（设备不支持
+     * 时自动回落，不会报错；回落会打一条警告日志）。
      */
     private fun zoomRatioForFocal(): Float {
         val target = FilmController.zoomRatioPersisted(mActivity)
@@ -1597,6 +1600,29 @@ class CamConfig(private val mActivity: MainActivity) {
     fun applyFocalZoomRatio() {
         val cam = camera ?: return
         cam.cameraControl.setZoomRatio(zoomRatioForFocal())
+    }
+
+    /** v1.65.0 切焦段平滑变焦：变焦倍率 220ms 减速滑到目标档（不是跳切），
+     *  和取景框动画并行。连点时取消上一次，只留最新的一次。 */
+    private var zoomAnimator: ValueAnimator? = null
+
+    fun applyFocalZoomRatioAnimated() {
+        val cam = camera ?: return
+        val target = zoomRatioForFocal()
+        val current = cam.cameraInfo.zoomState.value?.zoomRatio ?: target
+        zoomAnimator?.cancel()
+        if (abs(current - target) < 0.001f) {
+            cam.cameraControl.setZoomRatio(target)
+            return
+        }
+        zoomAnimator = ValueAnimator.ofFloat(current, target).apply {
+            duration = 220
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                cam.cameraControl.setZoomRatio(anim.animatedValue as Float)
+            }
+            start()
+        }
     }
 
     /**
@@ -1874,6 +1900,11 @@ class CamConfig(private val mActivity: MainActivity) {
                             ),
                         )
                     }
+                    // v1.51.0：记一笔请求的最高 JPEG 尺寸（定位 50MP 用：
+                    // 先看这里请求了多大，再对照 ImageSaver 的链路日志看实际给了多大）。
+                    Log.d(TAG, "capture maxJpeg requested: " +
+                        (maxJpeg?.let { "${it.width}x${it.height}" }
+                            ?: "none (fallback PREFER_HIGHER_RESOLUTION)"))
                     resolutionSelectorBuilder.setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
 
                     it.setResolutionSelector(resolutionSelectorBuilder.build())

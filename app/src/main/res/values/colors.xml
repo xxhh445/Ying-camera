@@ -1,18 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="system_accent1_100">#cbe2ff</color>
 
-    <color name="system_neutral1_100">#dde2e9</color>
     <color name="system_neutral1_900">#181c1f</color>
 
     <color name="unselected_option_bg">#2d3034</color>
     <color name="appbar">#77000000</color>
 
-    <color name="self_illumination_light">#ffe8cf</color>
 
     <color name="z_yellow">#ffdf00</color>
 
-    <color name="qr_result_background">#E1E3E5</color>
 
     <color name="red">#ff0000</color>
+
+    <!-- v1.43.0 统一设计 token（深色摄影 UI）：主背景、控件背景、文字、强调色、分隔线。
+         强调橙只用在选中态、关键操作和少量视觉强调上，不做大面积装饰。 -->
+    <color name="film_bg">#08090B</color>
+    <color name="film_control_bg">#191A1D</color>
+    <color name="film_text_primary">#F2F2F2</color>
+    <color name="film_text_secondary">#929292</color>
+    <color name="film_text_aux">#666666</color>
+    <!-- v1.71.0 全局 UI 优化：更浅的次级灰，只给取景器焦段行 10sp 的毫米数用。
+         v1.61.0 曾把毫米数从 #929292 改成 #C8C8C8——亮背景上 10sp 的中灰太淡、
+         读不清；这次 token 收敛时不把它并回次级灰（会复发可读性问题），
+         而是给它一个名字，和其他裸 hex 一起收进 colors.xml。 -->
+    <color name="film_text_faint">#C8C8C8</color>
+    <color name="film_accent">#F28B45</color>
+    <!-- v1.44.0：选中卡片的轻微背景提亮（10% 白），和 1dp 橙边 + 橙字一起
+         表达选中态；未选中卡片不压暗，只靠透明底区分。 -->
+    <color name="film_selected_bg">#1AFFFFFF</color>
+    <!-- v1.45.0：删除确认按钮的危险色（只在确认对话框里用，平时按钮不红）。 -->
+    <color name="album_danger">#FF5252</color>
+    <!-- v1.72.0 AI 风格按钮上的小色点：暖调暖金、冷调冷蓝、鲜艳品红。 -->
+    <color name="ai_style_dot_warm">#E8A33D</color>
+    <color name="ai_style_dot_cool">#7FB2E5</color>
+    <color name="ai_style_dot_vivid">#E06BA8</color>
 </resources>

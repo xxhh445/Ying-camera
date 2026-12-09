@@ -62,11 +62,7 @@ object FaceBrighten {
         val maskH: Int,
         /** 人脸增益（EV，有符号）：正 = 提亮暗脸，负 = 压暗亮脸，0 = 不动。 */
         val faceEv: Float,
-    ) {
-        /** 旧名：提亮量（≥0 的部分）。保留给调用方兼容，实际用 faceEv。 */
-        @Deprecated("use faceEv")
-        val liftEv: Float get() = maxOf(faceEv, 0f)
-    }
+    )
 
     private val detector by lazy {
         val opts = FaceDetectorOptions.Builder()

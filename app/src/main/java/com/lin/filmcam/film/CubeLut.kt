@@ -8,8 +8,7 @@ import kotlin.math.roundToInt
  *
  * 这是未来「导入滤镜」的口子：
  * - 用户可以放一个 .cube 文件进来（从 DaVinci / Photoshop / Darkroom 等导出），
- *   [CubeLut.parse] 解析后用 [applyTo] 烤进照片；
- * - 内置档案也可以用 [FilmProfile.toCubeLut] 采样成 LUT，导出分享。
+ *   [CubeLut.parse] 解析后用 [applyTo] 烤进照片。
  *
  * 参考：
  * - Delectible/Darkroom：FilmProfile 算出 33³ 3D LUT 再应用；

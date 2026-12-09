@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.0 相册页：黑底 + 琥珀，和相机页一致。
+     v1.37.0 打磨：顶上的白杠是 Theme.Viewer 的系统 ActionBar（浅色模式
+     白底 + 盖住布局自己的返回键），已换成全黑无 ActionBar 的 Theme.Album；
+     常驻小字去掉了（首次打开的弹窗已经说过一遍，常驻着占地方）。
+     v1.45.0 相册 UI 统一（和拍摄页黑橙配色、克制控件一致）：
+     - 安全区：顶栏用代码加 statusBar 高度的 topMargin，底栏加 navBar
+       高度的 bottomMargin，黑底延伸到系统栏下面，内容不被遮（见
+       AlbumActivity 的 WindowInsets 监听）；不隐藏状态栏。
+     - 工具栏：返回箭头图标（不用“‹”字符）+ “相册”标题 + 右侧“选择”；
+       多选时变“× 退出 / 已选 N 张 / 全选”，不另起一栏。
+     - 统计行 12sp 中灰（@color/film_text_secondary），和网格左缘 16dp 对齐，不抢标题。
+     - 网格：RecyclerView 左右各 16dp 内边距 + ItemDecoration 4dp 列间
+       距（见 AlbumActivity.GridSpacingItemDecoration），缩略图圆角 6dp。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/album_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#000000">
+
+    <!-- 顶栏：返回 + 标题 + 选择（多选时：退出 + 已选 N 张 + 全选）。
+         内容高 56dp，代码按状态栏高度加 topMargin（见 AlbumActivity）。 -->
+    <LinearLayout
+        android:id="@+id/album_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/album_back"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:src="@drawable/back"
+            android:tint="@color/film_text_primary"
+            android:scaleType="center"
+            android:contentDescription="@string/album_title"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?actionBarItemBackground" />
+
+        <TextView
+            android:id="@+id/album_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/album_title"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="@color/film_text_primary" />
+
+        <TextView
+            android:id="@+id/album_select_action"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="@string/album_select"
+            android:textSize="15sp"
+            android:textColor="@color/film_text_primary"
+            android:paddingHorizontal="16dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?actionBarItemBackground" />
+    </LinearLayout>
+
+    <!-- 共 N 张 · 已用 X：次级信息，12sp 中灰，和网格左缘对齐。
+         v1.61.0：下边距 8→4dp，收拢统计行到第一个日期标题的间距。 -->
+    <TextView
+        android:id="@+id/album_info"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:textColor="@color/film_text_secondary"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="4dp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/album_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp"
+            android:clipToPadding="false" />
+
+        <!-- v1.71.0 全局 UI 优化：首次加载转圈——原来加载过程中网格就是空白，
+             只有加载完才出现照片或空态文案；现在加载时居中转圈，加载完再藏起来
+             （见 AlbumActivity.loadPhotos）。 -->
+        <ProgressBar
+            android:id="@+id/album_loading"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/film_accent"
+            android:visibility="visible" />
+
+        <TextView
+            android:id="@+id/album_empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/album_empty"
+            android:textSize="15sp"
+            android:textColor="@color/film_text_primary"
+            android:alpha="0.6"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- 多选时的底部栏：已选 N 张 + 导出 / 删除。
+         高 56dp，代码按手势导航高度加 bottomMargin（见 AlbumActivity）。
+         没选中时三个按钮禁用（灰字 + 不可点，见 updateSelectionBar）。 -->
+    <LinearLayout
+        android:id="@+id/album_selection_bar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="#1A1A1A"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/album_selected_count"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="14sp"
+            android:textColor="@color/film_text_primary" />
+
+        <TextView
+            android:id="@+id/album_export_selected"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:text="@string/album_export"
+            android:textSize="15sp"
+            android:textColor="@color/film_accent"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackground" />
+
+        <TextView
+            android:id="@+id/album_delete_selected"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:text="@string/album_delete"
+            android:textSize="15sp"
+            android:textColor="@color/film_text_primary"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?attr/selectableItemBackground" />
+    </LinearLayout>
+</LinearLayout>

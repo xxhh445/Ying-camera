@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.71.0 全局 UI 优化：编辑面板根布局的底。
+     原来根布局直接写 android:background="#111111"，不透明的方角把
+     BottomSheetDialog 自带的 16dp 圆角顶盖成了直角；风格面板没写背景，
+     保留了圆角——两个面板一个方一个圆。这张底只给顶部留 16dp 圆角
+     （L 档，和系统 BottomSheet 顶角一致），底部是直角（贴着屏幕底沿）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#111111" />
+    <corners
+        android:topLeftRadius="16dp"
+        android:topRightRadius="16dp"
+        android:bottomLeftRadius="0dp"
+        android:bottomRightRadius="0dp" />
+</shape>

@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
+<!-- v1.39.0：6dp 描边原来画在 84dp 圆的边线上，外侧一半（3dp）超出按钮边界被裁掉，
+     实际只剩约 3dp；包一层 layer-list 内缩 3dp，整圈描边都落在界内。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:left="3dp"
+        android:top="3dp"
+        android:right="3dp"
+        android:bottom="3dp">
+        <shape android:shape="oval">
 
-    <size
-        android:width="84dp"
-        android:height="84dp"/>
+            <size
+                android:width="84dp"
+                android:height="84dp"/>
 
-    <padding
-        android:bottom="24dp"
-        android:left="24dp"
-        android:right="24dp"
-        android:top="24dp"/>
+            <padding
+                android:bottom="24dp"
+                android:left="24dp"
+                android:right="24dp"
+                android:top="24dp"/>
 
-    <stroke
-        android:width="6dp"
-        android:color="#ffffff"/>
-</shape>
+            <stroke
+                android:width="6dp"
+                android:color="#ffffff"/>
+        </shape>
+    </item>
+</layer-list>

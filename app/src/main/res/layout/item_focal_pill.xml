@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.56.0：焦段 pill（从 activity_main.xml 里抽出来）。
+     以前六个 pill 写死在 activity_main.xml 里（film_focal_14/_24/_35/_50/
+     _85/_120）；现在焦段表是动态的（FocalTable），MainActivity.buildFocalRow()
+     按表给每个档位 inflate 一个。结构和原来完全一样：外层 48dp 触控区 +
+     内层小胶囊；只有选中那档的胶囊有实心底（#292A2D），未选中只有文字。
+     外层 layout_weight=1，几个档位就平分整行；内层 minWidth 48dp，
+     4dp 后胶囊 48dp、内容 40dp，36dp 的字放得下。倍率和 mm 都加
+     singleLine 兜底，永远单行。
+     v1.50.0：胶囊纵向内边距 6→4dp，减轻卡片感；各档约束相同，切换不跳动。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:layout_marginHorizontal="2dp"
+    android:minHeight="48dp"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:clickable="true"
+    android:focusable="true"
+    android:background="@drawable/film_capsule_inactive_bg">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minWidth="48dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="4dp">
+
+        <TextView
+            android:id="@+id/focal_pill_ratio"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="14sp"
+            android:fontFamily="monospace"
+            android:textColor="@color/film_text_primary"
+            android:singleLine="true"/>
+
+        <TextView
+            android:id="@+id/focal_pill_mm"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="12dp"
+            android:gravity="center"
+            android:textSize="10sp"
+            android:fontFamily="monospace"
+            android:textColor="@color/film_text_faint"
+            android:singleLine="true"/>
+    </LinearLayout>
+</LinearLayout>

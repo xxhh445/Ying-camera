@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- v0.6.0 在线更新：下完新版 APK 后调安装器安装。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- v1.2：读相册（缩略图跳系统相册 / 内置相册读图）。Android 13+ 用
          READ_MEDIA_IMAGES，以下用 READ_EXTERNAL_STORAGE。 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
@@ -34,6 +37,7 @@
 
     <application
         android:name=".App"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
@@ -192,6 +196,30 @@
             android:taskAffinity=".ui.activities.InAppGallery"
             android:excludeFromRecents="true"
             android:exported="false"/>
+
+        <!-- v1.36.0 相册：拍完先存在应用相册里，满意的再导出到系统相册 -->
+        <activity
+            android:name="com.lin.filmcam.album.AlbumActivity"
+            android:theme="@style/Theme.Album"
+            android:excludeFromRecents="true"
+            android:exported="false"/>
+
+        <activity
+            android:name="com.lin.filmcam.album.PhotoDetailActivity"
+            android:theme="@style/Theme.Album"
+            android:excludeFromRecents="true"
+            android:exported="false"/>
+
+        <!-- v1.36.0 相册分享：FileProvider 只给系统分享临时读一张照片的权限 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/album_file_paths" />
+        </provider>
 
         <activity
             android:name=".ui.activities.MoreSettings"

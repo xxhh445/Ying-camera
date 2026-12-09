@@ -5,7 +5,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
+    android:background="@color/film_bg"
     tools:context=".ui.activities.MainActivity">
 
     <RelativeLayout
@@ -59,223 +59,302 @@
                     app:layout_constraintEnd_toEndOf="@id/preview"
                     app:layout_constraintBottom_toBottomOf="@id/preview" />
 
+                <!-- v1.62.0 人脸识别框：检测到的人脸画圆角框（品牌橙描边），
+                     和裁切框一样约束在 preview 四边上（坐标就是 PreviewView 坐标）。
+                     开关在设置里（默认关），没脸或关了就不画东西。 -->
+                <app.grapheneos.camera.ui.FaceBoxView
+                    android:id="@+id/face_box"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview" />
+
                 <!-- v1.14.0 全自动提示：自动模式开着时显示当前自动选了哪台相机、
-                     为什么（亮度/冷暖/人像）。取景框顶部居中，半透明黑底小字 -->
+                     为什么（亮度/冷暖/人像）。取景框顶部居中，半透明黑底小字。
+                     v1.71.0：marginTop 62→72dp——模式药丸补到 48dp 触摸目标后
+                     底边落到 62dp，和这条提示贴在一起，往下挪 10dp 留出间隙。 -->
                 <TextView
                     android:id="@+id/film_auto_hint"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="自动"
                     android:textSize="11sp"
-                    android:textColor="#F5F1E8"
+                    android:textColor="@color/film_text_primary"
                     android:background="#80000000"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
                     app:layout_constraintTop_toTopOf="@id/preview"
                     app:layout_constraintStart_toStartOf="@id/preview"
                     app:layout_constraintEnd_toEndOf="@id/preview"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="72dp"
                     android:visibility="gone"/>
 
-                <!-- v1.13：焦段行移入取景框底部（参考 Gloam）：半透明深色圆角条，
-                     焦段字 + 下方倍率字；选中琥珀橙，未选中暖白（无下划线）。
-                     档位不变（14/24/35/50/85/120），盖在裁切框浮层上面 -->
+                <!-- v1.23.0 调色盘风格名：换风格时在取景框顶部居中显示 2 秒后淡出。
+                     原来在底部风格行里，老是突出去盖住焦段条，改成这样就不再占底栏位置。
+                     只在原画模式换风格时出现（自动提示只在相机模式出现，两者不会重叠）。
+                     v1.71.0：marginTop 62→72dp（同自动提示，模式药丸加高后的间隙）；
+                     加 singleLine + ellipsize + maxWidth，超长风格名不换行。 -->
+                <TextView
+                    android:id="@+id/film_palette_style_toast"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/film_text_primary"
+                    android:background="#80000000"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="4dp"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:maxWidth="300dp"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    android:layout_marginTop="72dp"
+                    android:visibility="gone"/>
+
+                <!-- v1.62.0 人脸检测提示：刚检测到人脸、且人像保护开着时，
+                     在取景框左上角显示 2.5 秒后淡出（和风格名提示同一套做法；
+                     marginStart 12dp 和取景框的左右留边对齐）。
+                     v1.71.0 全局 UI 优化：marginTop 62→100dp，下移一行——
+                     原来和居中的自动提示同一行，窄屏或字体放大时两者重叠约 10dp
+                     （自动提示最长组合约 135dp 宽，居中；人脸提示约 110dp 宽，
+                     从左 12dp 起，右缘约 122dp，撞上自动提示的左缘约 112dp）。 -->
+                <TextView
+                    android:id="@+id/film_face_detected_toast"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/film_face_detected_toast"
+                    android:textSize="12sp"
+                    android:textColor="@color/film_text_primary"
+                    android:background="#80000000"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    android:layout_marginTop="100dp"
+                    android:layout_marginStart="12dp"
+                    android:visibility="gone"/>
+
+                <!-- v1.42.0 曝光条改横向：原来在屏幕左侧的竖条，搬到取景框内、
+                     焦段条正上方，横着放（左暗右亮：− 在左、+ 在右）。
+                     点取景器对焦时出现，2 秒没人动就自己淡出（ExposureBar.showPanel）。
+                     和焦段条同一套语言（半透明黑底圆角条），轨道是横向细白线 + 圆点。
+                     v1.44.0：条和相机模式曝光入口共用同一个曝光状态
+                     （filmController.exposureEv，后处理曝光，不再分硬件/后期两套值）；
+                     面板里加当前 EV 值（等宽数字，固定 56dp 宽，变值时不左右晃），
+                     轨道上加 0 EV 参考刻度（ExposureBar.onDraw 画在正中）。 -->
+                <LinearLayout
+                    android:id="@+id/exposure_bar_panel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/film_focal_row_bg"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="4dp"
+                    app:layout_constraintBottom_toTopOf="@id/film_focal_row"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_marginBottom="20dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/exposure_neg_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:alpha="0.7"
+                        android:src="@drawable/exposure_neg"
+                        android:importantForAccessibility="no"/>
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginHorizontal="8dp">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_gravity="center_vertical"
+                            android:background="#99ffffff"/>
+
+                        <app.grapheneos.camera.ui.seekbar.ExposureBar
+                            android:id="@+id/exposure_bar"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:progressTint="@android:color/transparent"
+                            android:progressBackgroundTint="@android:color/transparent"
+                            android:thumb="@drawable/exposure_thumb"
+                            android:contentDescription="@string/exposure_compensation"/>
+
+                    </FrameLayout>
+
+                    <!-- 当前曝光补偿值（v1.44.0）：等宽数字 + " EV"，固定宽不晃动；
+                         v1.50.0：56→64dp，给最长值“-2.0 EV”留足余量（负号/小数/
+                         单位再宽也不挤轨道）。 -->
+                    <TextView
+                        android:id="@+id/exposure_value_text"
+                        android:layout_width="64dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:text="0 EV"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"
+                        android:gravity="center"
+                        android:singleLine="true"/>
+
+                    <ImageView
+                        android:id="@+id/exposure_plus_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:alpha="0.7"
+                        android:src="@drawable/exposure_plus"
+                        android:importantForAccessibility="no"/>
+
+                </LinearLayout>
+
+                <!-- v1.44.0 焦段行：六个独立厚重底板改成轻量横排——整行只用一层
+                     很淡的纵向渐变底衬（film_focal_scrim，上透下 35% 黑），复杂
+                     背景下字能读清又不遮画面；每档是一个 48dp 触控区，里面套一个
+                     贴着文字的小胶囊，只有选中那档显示实心胶囊（#292A2D）+ 橙字，
+                     未选中只有清晰文字（倍率暖白、mm 灰），不再单独加厚底板。
+                     倍率做主信息（14sp 在上），mm 做辅助（10sp 在下，固定 12dp 高，
+                     切换时布局不跳动）。档位不变（14/24/35/50/85/120）。
+                     v1.44.1：胶囊横向内边距 10→4dp——之前 10dp×2 + 最长倍率
+                     “0.6x/1.5x/3.5x”（14sp 等宽约 36dp）= 56dp，超过外层格子
+                     约 52dp，胶囊被压住、文字只剩 32dp 就换行（“0.6”/“x”两行）；
+                     4dp 后胶囊 48dp、内容 40dp，36dp 的字放得下。倍率和 mm 都加
+                     singleLine 兜底，永远单行。
+                     v1.50.0：胶囊纵向内边距 6→4dp，减轻卡片感；六档约束相同，
+                     切换不跳动。 -->
                 <LinearLayout
                     android:id="@+id/film_focal_row"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center"
-                    android:background="@drawable/film_focal_row_bg"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="6dp"
+                    android:background="@drawable/film_focal_scrim"
                     app:layout_constraintBottom_toBottomOf="@id/preview"
                     app:layout_constraintStart_toStartOf="@id/preview"
                     app:layout_constraintEnd_toEndOf="@id/preview"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="10dp"
                     android:layout_marginBottom="10dp">
+                    <!-- v1.56.0：焦段 pill 不再写死六个，MainActivity.buildFocalRow() 按 FocalTable 动态生成（有几颗镜头显示几档）。 -->
 
-                <LinearLayout
-                    android:id="@+id/film_focal_14"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="14mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="0.6x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
                 </LinearLayout>
+
+                <!-- v1.40.0 模式切换移到顶部：原画模式 / 相机模式做成取景框顶部居中的小药丸，
+                     和底部焦段条同一套语言（半透明黑底圆角条），不再占底栏位置；底栏腾出来的
+                     地方给调色盘放大和快门上移。id 和里面按钮的 id 都不变；选择器弹出/收起的
+                     飞行动画锚点自动跟到这颗药丸上（从顶部飞下来）。
+                     v1.43.0：去掉琥珀下划线，改成 iOS 分段控件式选中态——选中那段是
+                     #292A2D 胶囊底 + 琥珀橙字，未选中是灰字（refreshFilmModeUI 里切换，
+                     背景用 film_capsule_active/inactive_bg，带涟漪）。
+                     v1.44.0：文案简化为“原画 / 相机”，内边距收窄（药丸 6/4dp，
+                     按钮 12/4dp），降低视觉重量；选中态不变（橙字 + 略亮深灰底）。
+                     v1.50.0：顶部黑栏可用高度不足（预览顶边距约 50dp，中间还有
+                     前置摄像头开孔），药丸搬上去会被开孔和状态栏压住、触控也不
+                     足 48dp，所以保留在取景框顶部，只把上下内边距再收一档
+                     （药丸 4→3dp、按钮 4→3dp），样式更轻；快门位置不受影响。
+                     v1.71.0 全局 UI 优化：三段各加 minHeight 48dp 补触摸目标
+                     （只加大高度、不移位置；药丸总高约 52dp，自动提示和风格
+                     提示随之从 62dp 下移到 72dp，留出间隙）。 -->
                 <LinearLayout
-                    android:id="@+id/film_focal_24"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
+                    android:orientation="horizontal"
                     android:gravity="center"
+                    android:background="@drawable/film_focal_row_bg"
                     android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
+                    android:paddingVertical="2dp"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    android:layout_marginTop="10dp">
 
-                    <TextView
+                    <LinearLayout
+                        android:id="@+id/film_mode_original"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="24mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
+                        android:minHeight="48dp"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="2dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="@drawable/film_capsule_inactive_bg"
+                        android:contentDescription="@string/film_mode_original">
 
-                    <TextView
+                        <TextView
+                            android:id="@+id/film_mode_original_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/film_mode_original_short"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary"/>
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/film_mode_camera"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="1x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/film_focal_35"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
+                        android:minHeight="48dp"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="2dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="@drawable/film_capsule_inactive_bg"
+                        android:contentDescription="@string/film_mode_camera">
 
-                    <TextView
+                        <TextView
+                            android:id="@+id/film_mode_camera_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/film_mode_camera_short"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary"/>
+
+                    </LinearLayout>
+
+                    <!-- v1.69.0 AI 模式：药丸第三段，和相机模式一样拍完自动跑 AI 修图 -->
+                    <LinearLayout
+                        android:id="@+id/film_mode_ai"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="35mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
+                        android:minHeight="48dp"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="2dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="@drawable/film_capsule_inactive_bg"
+                        android:contentDescription="@string/film_mode_ai">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="1.5x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/film_focal_50"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
+                        <TextView
+                            android:id="@+id/film_mode_ai_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/film_mode_ai_short"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary"/>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="50mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
+                    </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="2x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/film_focal_85"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="85mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="3.5x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/film_focal_120"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?actionBarItemBackground">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="120mm"
-                        android:textSize="15sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.75"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="5x"
-                        android:textSize="10sp"
-                        android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.5"/>
-                </LinearLayout>
                 </LinearLayout>
 
                 <ImageView
@@ -293,7 +372,7 @@
                     android:id="@+id/bottom_overlay"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:background="@android:color/black"
+                    android:background="@color/film_bg"
                     app:layout_constraintTop_toBottomOf="@id/preview"
                     app:layout_constraintBottom_toBottomOf="parent"/>
 
@@ -471,6 +550,22 @@
                     app:layout_constraintEnd_toEndOf="@id/preview"
                     app:layout_constraintBottom_toBottomOf="@id/preview"/>
 
+                <!-- v1.16.0 相机切换交叉淡入淡出：旧画面的快照，盖在取景器上淡出；
+                     放在暗角上面、UI 下面，淡出时只露新影调，焦段行/裁切框不受影响 -->
+                <ImageView
+                    android:id="@+id/film_crossfade"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:scaleType="fitXY"
+                    android:visibility="gone"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    app:layout_constraintTop_toTopOf="@id/preview"
+                    app:layout_constraintStart_toStartOf="@id/preview"
+                    app:layout_constraintEnd_toEndOf="@id/preview"
+                    app:layout_constraintBottom_toBottomOf="@id/preview"/>
+
                 <!-- 首次启动提示：只显示一次，2 秒后淡出 -->
                 <TextView
                     android:id="@+id/film_hint"
@@ -478,7 +573,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/film_hint"
                     android:textSize="14sp"
-                    android:textColor="#F5F1E8"
+                    android:textColor="@color/film_text_primary"
                     android:alpha="0.85"
                     android:visibility="gone"
                     android:clickable="false"
@@ -545,7 +640,7 @@
 
         </LinearLayout>
 
-        <!-- 焦段档位行：24 / 35 / 50 / 85，只提供固定档位切换，不支持连续滑动；
+        <!-- 焦段档位行（v1.56.0：按 FocalTable 动态生成 pill，有几颗镜头显示几档）：
              点哪个框就缩到哪个，背景全景不动。v1.11：移到相机选择行上方
              （参数行在它上面），焦段和相机选择挨在一起 -->
                         <!-- v1.3 参数行：底片/色温/曝光，插在焦段行上方（不改 v1.1 的底部锚点） -->
@@ -553,12 +648,18 @@
             android:id="@+id/film_param_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_above="@id/film_selector"
+            android:layout_above="@id/film_mode_container"
             android:layout_marginBottom="4dp"
             android:orientation="vertical"
             android:gravity="center_horizontal">
 
-            <!-- 入口行：底片 | 色温 | 曝光（和胶片选择行同一套语言：等宽 14sp，暖白 60%，选中 100% + 琥珀橙短线） -->
+            <!-- 入口行：当前 | 色温 | 曝光 | 自动。v1.43.0：每项都是「名称小字（11sp 灰）
+                 + 数值主字（14sp 暖白）」横排，选中那项数值变琥珀橙 + 胶囊底
+                 （refreshFilmParamEntries 里切换），不再用琥珀下划线；图标去掉，
+                 名字本身就够清楚，面板更干净。
+                 v1.61.0：「底片」改名「当前」——这个入口只做一件事：把选择行
+                 滚动到当前选中的那台相机（居中显示），不涉及底片存储，
+                 叫“底片”会误导。 -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -569,12 +670,14 @@
                     android:id="@+id/film_film_entry"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="?actionBarItemBackground"
+                    android:background="@drawable/film_capsule_inactive_bg"
                     android:contentDescription="@string/film_param_film">
 
                     <TextView
@@ -583,15 +686,7 @@
                         android:text="@string/film_param_film"
                         android:textSize="14sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
-                        android:alpha="0.6"/>
-
-                    <View
-                        android:layout_width="24dp"
-                        android:layout_height="2dp"
-                        android:layout_marginTop="4dp"
-                        android:background="#FF8A3D"
-                        android:visibility="invisible"/>
+                        android:textColor="@color/film_text_primary"/>
 
                 </LinearLayout>
 
@@ -599,140 +694,106 @@
                     android:id="@+id/film_temp_entry"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
+                    android:minHeight="48dp"
+                    android:layout_marginStart="20dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="?actionBarItemBackground"
+                    android:background="@drawable/film_capsule_inactive_bg"
                     android:contentDescription="@string/film_param_temp">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:text="@string/film_param_temp"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_secondary"/>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/film_ic_temp"
-                            android:importantForAccessibility="no"/>
-
-                        <TextView
-                            android:id="@+id/film_temp_value"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="@string/film_temp_auto"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="#F5F1E8"
-                            android:alpha="0.6"/>
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/film_temp_underline"
-                        android:layout_width="24dp"
-                        android:layout_height="2dp"
-                        android:layout_marginTop="4dp"
-                        android:background="#FF8A3D"
-                        android:visibility="invisible"/>
+                    <TextView
+                        android:id="@+id/film_temp_value"
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:gravity="center"
+                        android:text="@string/film_temp_auto"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"/>
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/film_exp_entry"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
+                    android:minHeight="48dp"
+                    android:layout_marginStart="20dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="?actionBarItemBackground"
+                    android:background="@drawable/film_capsule_inactive_bg"
                     android:contentDescription="@string/film_param_exp">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:text="@string/film_param_exp"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_secondary"/>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/film_ic_sun"
-                            android:importantForAccessibility="no"/>
-
-                        <TextView
-                            android:id="@+id/film_exp_value"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="0"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="#F5F1E8"
-                            android:alpha="0.6"/>
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/film_exp_underline"
-                        android:layout_width="24dp"
-                        android:layout_height="2dp"
-                        android:layout_marginTop="4dp"
-                        android:background="#FF8A3D"
-                        android:visibility="invisible"/>
+                    <TextView
+                        android:id="@+id/film_exp_value"
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:gravity="center"
+                        android:text="0"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"/>
                 </LinearLayout>
 
                 <!-- v1.14.0 全自动入口：点一下开关。开 = 按光线自动挑相机、自动调曝光；
-                     关 = 全手动。开着时“开”字 + 下划线琥珀色，和别的入口同一套语言 -->
+                     关 = 全手动。开着时“开”字变琥珀橙 + 胶囊底，和别的入口同一套语言 -->
                 <LinearLayout
                     android:id="@+id/film_auto_entry"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
+                    android:minHeight="48dp"
+                    android:layout_marginStart="20dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="?actionBarItemBackground"
+                    android:background="@drawable/film_capsule_inactive_bg"
                     android:contentDescription="@string/film_param_auto">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:text="@string/film_param_auto"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_secondary"/>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/auto"
-                            android:importantForAccessibility="no"/>
-
-                        <TextView
-                            android:id="@+id/film_auto_value"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="开"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="#F5F1E8"
-                            android:alpha="0.6"/>
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/film_auto_underline"
-                        android:layout_width="24dp"
-                        android:layout_height="2dp"
-                        android:layout_marginTop="4dp"
-                        android:background="#FF8A3D"
-                        android:visibility="invisible"/>
+                    <TextView
+                        android:id="@+id/film_auto_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="开"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -760,7 +821,7 @@
                         android:text="2500K"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:alpha="0.6"/>
 
                     <SeekBar
@@ -771,9 +832,9 @@
                         android:min="2500"
                         android:max="9000"
                         android:progress="5500"
-                        android:progressTint="#FF8A3D"
-                        android:progressBackgroundTint="#33F5F1E8"
-                        android:thumbTint="#F5F1E8"
+                        android:progressTint="@color/film_accent"
+                        android:progressBackgroundTint="#33F2F2F2"
+                        android:thumbTint="@color/film_text_primary"
                         android:splitTrack="false"/>
 
                     <TextView
@@ -782,7 +843,7 @@
                         android:text="9000K"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:alpha="0.6"
                         android:textAlignment="textEnd"/>
 
@@ -793,7 +854,7 @@
                         android:text="@string/film_temp_auto"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:textAlignment="textEnd"/>
                 </LinearLayout>
 
@@ -810,34 +871,40 @@
                         android:id="@+id/film_preset_auto"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:paddingHorizontal="16dp"
                         android:paddingVertical="4dp"
                         android:text="@string/film_temp_auto"
                         android:textSize="13sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"/>
+                        android:textColor="@color/film_text_primary"/>
 
                     <TextView
                         android:id="@+id/film_preset_daylight"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:paddingHorizontal="16dp"
                         android:paddingVertical="4dp"
                         android:text="@string/film_temp_daylight"
                         android:textSize="13sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"/>
+                        android:textColor="@color/film_text_primary"/>
 
                     <TextView
                         android:id="@+id/film_preset_cool"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:paddingHorizontal="16dp"
                         android:paddingVertical="4dp"
                         android:text="@string/film_temp_cool"
                         android:textSize="13sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"/>
+                        android:textColor="@color/film_text_primary"/>
                 </LinearLayout>
 
                 <!-- 曝光滑条：-2 ~ +2 EV，步进 1/3（progress 0..12，EV = (p - 6) / 3） -->
@@ -855,7 +922,7 @@
                         android:text="-2"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:alpha="0.6"/>
 
                     <SeekBar
@@ -866,9 +933,9 @@
                         android:min="0"
                         android:max="12"
                         android:progress="6"
-                        android:progressTint="#FF8A3D"
-                        android:progressBackgroundTint="#33F5F1E8"
-                        android:thumbTint="#F5F1E8"
+                        android:progressTint="@color/film_accent"
+                        android:progressBackgroundTint="#33F2F2F2"
+                        android:thumbTint="@color/film_text_primary"
                         android:splitTrack="false"/>
 
                     <TextView
@@ -877,7 +944,7 @@
                         android:text="+2"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:alpha="0.6"
                         android:textAlignment="textEnd"/>
 
@@ -888,7 +955,7 @@
                         android:text="0"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
-                        android:textColor="#F5F1E8"
+                        android:textColor="@color/film_text_primary"
                         android:textAlignment="textEnd"/>
                 </LinearLayout>
             </LinearLayout>
@@ -897,26 +964,484 @@
         <!-- v1.11：功能行已删——闪光灯按钮移到右上角（见 settings_option 后的
              film_flash_button），行里不再有别的按钮 -->
 
-        <!-- v1.3 胶片选择行：横滑一排相机卡片，条目由代码按 FilmLooks.ALL 生成。
-             高 96dp：卡通 40dp + 代号 + 影调小字 + 上下各 6dp 内边距刚好放下；
-             48dp 时影调小字会被裁掉，12 台以后靠小字区分必须完整显示 -->
-        <HorizontalScrollView
-            android:id="@+id/film_selector"
+        <!-- v1.20.0 调色盘：只在原画模式显示（相机模式有胶片影调，不上盘）。
+             v1.21.0 改小：照苹果的盘做成 140dp 小方块 + 点阵网格，居中；
+             上面是风格行（‹ 风格名 ›，左右滑或点箭头换风格）。
+             v1.22.0 再改小：盘 108dp，删强度滑杆（强度恒为 100），
+             圆角 16dp 与预览框一致，整块完全放进底部黑色操作区，不再
+             盖住取景框和焦段条。放在参数行同一个位置（参数行原画时隐藏）。
+             v1.23.0：风格名从底部搬走（老是突出去盖住焦段条），改成换风格时
+             在取景框顶部居中显示 2 秒后淡出（film_palette_style_toast）；
+             底部只剩一行：‹ 色调/色彩数值 › 复位，整块变矮，数值行跟着
+             往下移，不再顶着预览框。
+             v1.24.0：数值行还是贴着预览框底沿——盘再缩到 96dp、数值行
+             间距收紧，整块再往下移约 20dp，和预览框留出明显空隙。
+             v1.26.0：数值行改成 RelativeLayout，数值真正居中（和盘对齐）——
+             之前 LinearLayout 里数值是 weight=1，居中在 ‹ 和 ›+复位之间，
+             左右两边宽度不等（左边只有 ‹，右边是 ›+复位），数值被顶到偏左，
+             看着歪。‹ 贴左、›+复位贴右，数值 layout_centerHorizontal，
+             永远和盘对齐；字也同步放大（数值 12→14sp，‹ › 20→22sp）。
+             v1.32.0：强度滑杆回来了（竖向，盘左侧，和盘一样高 108dp，
+             胶囊状稍粗）；右侧加「叠加」胶囊按钮，点一下弹出相机选择器
+             挑一台来叠（胶片影调 + 调色盘，混合模式）。数值行也加上强度。
+             v1.33.0：滑杆做精致（照 lin 给的参考图：浅色凹槽轨道 + 橙色
+             渐变填充 + 带阴影圆环的白点，视图 36dp 宽、轨道 28dp 居中）；
+             盘面底色跟着风格暖度/叠加相机影调微妙地变（300ms 渐变）；
+             叠加按钮 Button 换 TextView（去 Material 背景染色，文字不再被遮）。 -->
+        <!-- v1.41.0：调色盘改成 RelativeLayout——数值行、滑杆、叠加按钮
+             左右两端都对齐数值行本身（滑杆左缘 = 数值行左缘，叠加右缘 =
+             数值行右缘），三行同长、都居中；盘仍居中，滑杆/叠加左右对称。 -->
+        <!-- v1.44.0 调色盘重组：数值不再混成一行。
+             顶行：左边常驻当前风格名按钮（「标准 ▾」，点开风格选择面板），
+             右边小「复位」按钮（和长按数值行同一个复位逻辑）。
+             中间：盘 150→128dp 居中，左侧竖向强度滑杆同高（贴着盘，
+             12dp 间隙），右侧叠加按钮垂直居中（marginTop 46dp = (128-36)/2）。
+             盘下：色调 / 色彩两个数值居中（紧挨着盘，一看就知道是盘的值）；
+             滑杆下：「强度」名称 + 数值（紧挨着滑杆，一看就知道是滑杆的值）。
+             盘面方向提示（明亮 / 深沉 / 淡雅 / 浓郁）和默认值标记
+             由 PalettePadView 自己画。
+             v1.44.1：中下改成三列式（左 72dp 滑杆+强度 / 中 152dp 盘+数值 /
+             右 72dp 叠加），不再把强度行叠在数值行上面画——1.44.0 的叠层
+             加上 RollingNumberView 过宽（minEms=4 按 em 算出 56dp），
+             数值行伸进左列，和“强度 100”重叠。
+             v1.53.0：盘 128→152dp（lin 2026-11-30 截图反馈：盘上方到预览框
+             的距离比盘下方到数值的距离大太多）。实测依据：lin 的截图
+             921×2048（1dp≈2.375px）——预览框底沿 y≈1235，盘顶 y≈1375、
+             盘底 y≈1685，数值行顶 y≈1706；预览框→盘顶 ≈59dp，
+             盘底→数值行 ≈4dp。整块调色盘是底部锚定的（layout_above
+             film_mode_container → three_buttons 贴底），盘放大后顶沿往
+             上走、底沿不动，所以上方空隙缩小、下方空隙不变；上方空隙里
+             还站着「自然/复位」顶行（约 26dp）+ 顶行上方约 33dp 余量，
+             盘最多放大 24dp（顶行余量剩约 9dp），再大顶行会顶到预览框。
+             所以 152dp 是当前结构下的上限：上方空隙 59→约 35dp，下方
+             仍约 4dp——更均衡，但不是完全相等；要真正相等，得把顶行
+             搬走（例如像模式行一样做成预览框顶部的药丸），那是结构改动，
+             本轮没做。滑杆跟着盘同高（152dp），叠加按钮 marginTop
+             38→51dp 重新居中（按钮实测约 50dp 高，(152-50)/2=51）。 -->
+        <RelativeLayout
+            android:id="@+id/film_palette"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
-            android:layout_above="@id/three_buttons"
-            android:layout_marginBottom="8dp"
-            android:scrollbars="none"
-            android:overScrollMode="never">
+            android:layout_height="wrap_content"
+            android:layout_above="@id/film_mode_container"
+            android:layout_marginBottom="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:visibility="gone">
 
+            <!-- 顶行：风格入口（左）+ 复位（右）。
+                 v1.61.0：给这一行真实的布局高度（36dp，文字垂直居中），
+                 不再是贴着取景框底沿的一行薄字；和取景框之间留明确
+                 但紧凑的间距（顶行 marginTop 4dp），和盘之间 4dp。
+                 整块仍底部锚定，快门位置不动。 -->
+            <RelativeLayout
+                android:id="@+id/film_palette_top_row"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_alignParentTop="true"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="4dp">
+
+                <TextView
+                    android:id="@+id/film_palette_style_button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
+                    android:layout_centerVertical="true"
+                    android:text="标准 ▾"
+                    android:textSize="13sp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/film_text_primary"
+                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="@string/film_palette_style_choose"/>
+
+                <TextView
+                    android:id="@+id/film_palette_reset_button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:text="@string/film_palette_reset"
+                    android:textSize="12sp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/film_text_secondary"
+                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="@string/film_palette_reset"/>
+            </RelativeLayout>
+
+            <!-- v1.44.1 三列式布局：左（滑杆+强度）、中（盘+色调/色彩）、右（叠加），
+                 每列一个垂直 LinearLayout，互不重叠。
+                 之前是 RelativeLayout 把强度行叠在数值行上面画（强度行后声明、
+                 盖在上面一层），数值行又因为 RollingNumberView 太宽（minEms=4
+                 按 em 算出 56dp）伸进左列，和“强度 100”重叠。
+                 改成三列后每列宽度固定、内容各归各列，不再有任何叠层；
+                 手势监听仍在中列的数值行上（见 initFilmPalette）。 -->
             <LinearLayout
-                android:id="@+id/film_selector_row"
                 android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="horizontal"/>
+                android:layout_height="wrap_content"
+                android:layout_centerHorizontal="true"
+                android:layout_below="@id/film_palette_top_row"
+                android:orientation="horizontal">
 
-        </HorizontalScrollView>
+                <!-- 左列：滑杆 + 强度（72dp，和滑杆同宽）。 -->
+                <LinearLayout
+                    android:layout_width="72dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal">
+
+                    <!-- 竖向强度滑杆：和盘一样高，胶囊状，往上拖强度变大。
+                         v1.53.0：跟盘一起 128→152dp。 -->
+                    <com.lin.filmcam.film.VerticalIntensitySliderView
+                        android:id="@+id/film_palette_intensity_slider"
+                        android:layout_width="72dp"
+                        android:layout_height="152dp"/>
+
+                    <!-- 强度数值：紧挨着滑杆下方，居中——一眼就知道是滑杆的值。
+                         内容约 52dp（“强度”12sp + 数字），72dp 列放得下。 -->
+                    <LinearLayout
+                        android:layout_width="72dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal"
+                        android:gravity="center">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="强度"
+                            android:textSize="13sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_secondary"/>
+
+                        <com.lin.filmcam.film.RollingNumberView
+                            android:id="@+id/film_palette_intensity_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"/>
+
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 中列：盘 + 色调/色彩（176dp，比盘宽 24dp，给数值行留地方；
+                     盘在列内居中，数值行也在列内居中）。
+                     v1.53.0：盘 128→152dp，中列跟着 152→176dp（仍比盘宽 24dp；
+                     三列总宽 72+12+176+12+72=344dp，屏宽约 388dp，放得下）。 -->
+                <LinearLayout
+                    android:layout_width="176dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal">
+
+                    <!-- 二维盘：152dp 方块（v1.53.0 从 128dp 放大，见上方注释），
+                         圆角 16dp 与预览框一致。纵轴色调、横轴色彩。 -->
+                    <com.lin.filmcam.film.PalettePadView
+                        android:id="@+id/film_palette_pad"
+                        android:layout_width="152dp"
+                        android:layout_height="152dp"/>
+
+                    <!-- 色调 / 色彩数值行：紧挨着盘的下方，居中——一眼就知道是盘的值。
+                         两个数字是滚动显示（v1.35.0 RollingNumberView，拖动/切风格时
+                         数字上下滚动，不直接跳变）。
+                         左右滑这行换风格（和苹果左右滑取景框换风格对应）；
+                         长按这行回到当前风格的默认值（和右上角「复位」按钮同一个逻辑）。
+                         v1.44.1：这行不再 match_parent 满宽，改成中列内 match_parent
+                         （152dp），内容居中——数值只占中列，不伸进左右列。 -->
+                    <RelativeLayout
+                        android:id="@+id/film_palette_values_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp">
+
+                        <LinearLayout
+                            android:id="@+id/film_palette_values"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_centerHorizontal="true"
+                            android:layout_centerVertical="true"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="色调"
+                                android:textSize="13sp"
+                                android:fontFamily="monospace"
+                                android:textColor="@color/film_text_secondary"/>
+
+                            <com.lin.filmcam.film.RollingNumberView
+                                android:id="@+id/film_palette_tone_value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginHorizontal="4dp"/>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="·"
+                                android:textSize="13sp"
+                                android:fontFamily="monospace"
+                                android:textColor="@color/film_text_secondary"
+                                android:layout_marginHorizontal="6dp"/>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="色彩"
+                                android:textSize="13sp"
+                                android:fontFamily="monospace"
+                                android:textColor="@color/film_text_secondary"/>
+
+                            <com.lin.filmcam.film.RollingNumberView
+                                android:id="@+id/film_palette_color_value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginHorizontal="4dp"/>
+
+                        </LinearLayout>
+
+                    </RelativeLayout>
+                </LinearLayout>
+
+                <!-- 右列：叠加按钮（72dp，和左列同宽，盘严格居中）。
+                     v1.61.0：右列定高 152dp（和盘同高）+ gravity center，
+                     按钮在列内垂直居中，不再用写死的 marginTop 51dp——
+                     按钮改小后高度变了，写死 margin 会偏。 -->
+                <LinearLayout
+                    android:layout_width="72dp"
+                    android:layout_height="152dp"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical"
+                    android:gravity="center">
+
+                    <!-- 叠加按钮：紧凑工具按钮，图标在上、文字在下。
+                         v1.50.0：横向（图标+文字）放不下——图标 18dp + 间距 6dp +
+                         “叠加”14sp 等宽约 28dp + 内边距 12dp×2 = 76dp，超过右列
+                         72dp，文字被截成“叠…”。改成图标在上、文字在下后宽度只
+                         取两者较宽（28dp 文字）+ 内边距，放得下；右列仍 72dp，
+                         盘严格居中，不挤压盘和滑杆。
+                         v1.61.0：再减重一档——字 14→13sp、内边距 10/6→8/5dp，
+                         启用态的橙边改半透明（见 updateOverlayButtonBackground），
+                         不让橙字+橙图标+实橙边同时强烈强调；“叠加”两字完整显示。 -->
+                    <TextView
+                        android:id="@+id/film_palette_overlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/film_palette_overlay"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"
+                        android:drawableTop="@drawable/ic_layers"
+                        android:drawablePadding="4dp"
+                        android:gravity="center"
+                        android:singleLine="true"
+                        android:includeFontPadding="false"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="5dp"/>
+
+                </LinearLayout>
+            </LinearLayout>
+
+        </RelativeLayout>
+
+        <!-- v1.19.0 模式收纳：相机滑动栏改成两个收纳按钮（原画模式 / 相机模式）。
+             v1.40.0：模式行搬到取景框顶部去了（小药丸），容器里只剩选择器；
+             原画模式时参数行隐藏（色温/曝光/自动都是胶片管线的，原画不上管线）。 -->
+        <LinearLayout
+            android:id="@+id/film_mode_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_above="@id/three_buttons"
+            android:orientation="vertical">
+
+            <!-- v1.3 胶片选择行：横滑一排相机卡片，条目由代码按 FilmLooks.ALL 生成。
+                 高 96dp：卡通 40dp + 代号 + 影调小字 + 上下各 6dp 内边距刚好放下；
+                 48dp 时影调小字会被裁掉，12 台以后靠小字区分必须完整显示
+                 v1.40.0：marginBottom 8→40dp——模式行搬走后底栏空出来的地方，
+                 一半给快门上移，一半留在这里当选择器和快门之间的呼吸空间，
+                 相机模式下取景框到参数行的距离和原来保持一致。 -->
+            <HorizontalScrollView
+                android:id="@+id/film_selector"
+                android:layout_width="match_parent"
+                android:layout_height="96dp"
+                android:layout_marginBottom="40dp"
+                android:scrollbars="none"
+                android:overScrollMode="never"
+                android:visibility="gone">
+
+                <!-- v1.65.0 选中框：滑过去的指示器（在行内容里，和卡片一起滚动）。
+                     选中高亮只由它画（圆角底 + 橙描边，和原来选中卡片的底一模一样），
+                     卡片本身不再换底；指示器放在行下面一层，滑的时候盖不住卡通和字。 -->
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent">
+
+                    <View
+                        android:id="@+id/film_selector_indicator"
+                        android:layout_width="100dp"
+                        android:layout_height="84dp"
+                        android:background="@drawable/film_selector_indicator"
+                        android:visibility="invisible" />
+
+                    <LinearLayout
+                        android:id="@+id/film_selector_row"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp" />
+
+                </FrameLayout>
+
+            </HorizontalScrollView>
+
+            <!-- v1.72.0 AI 风格选择：只在 AI 模式显示（选择器和参数行都藏了，
+                 这块就是 lin 截图里那片空地方）。
+                 上面一行小字标签，中间 3 个 pill 按钮（暖调/冷调/鲜艳），
+                 下面一行当前风格。按钮 48dp 高、12dp 圆角（M 档），每个带一个
+                 小色点暗示口味；未选中是控件底 + 主文字色，选中是强调橙填充 +
+                 白字；再点已选中的按钮回到自然（默认）。整个块高约 96dp，
+                 和选择器（96dp）同高，快门行位置基本不动。 -->
+            <LinearLayout
+                android:id="@+id/ai_style_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="40dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/ai_style_label"
+                    android:textSize="12sp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/film_text_secondary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/ai_style_warm"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/ai_style_button_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@drawable/ai_style_dot_warm" />
+
+                        <TextView
+                            android:id="@+id/ai_style_warm_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/ai_style_warm"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/ai_style_cool"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/ai_style_button_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@drawable/ai_style_dot_cool" />
+
+                        <TextView
+                            android:id="@+id/ai_style_cool_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/ai_style_cool"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/ai_style_vivid"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/ai_style_button_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@drawable/ai_style_dot_vivid" />
+
+                        <TextView
+                            android:id="@+id/ai_style_vivid_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/ai_style_vivid"
+                            android:textSize="14sp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/film_text_primary" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/ai_style_current"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="8dp"
+                    android:text="当前风格：自然"
+                    android:textSize="12sp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/film_text_secondary" />
+
+            </LinearLayout>
+
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/three_buttons"
@@ -925,7 +1450,7 @@
             android:orientation="horizontal"
             android:weightSum="3"
             android:layout_alignParentBottom="true"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="52dp"
             android:visibility="invisible"
             android:baselineAligned="false">
 
@@ -945,8 +1470,8 @@
                      里原来引用 white_option_circle 的代码也同步删了。 -->
                 <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/image_preview"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:src="@drawable/circle"
                     android:layout_gravity="center"
                     android:scaleType="centerCrop"
@@ -1052,7 +1577,7 @@
                     android:id="@+id/flip_camera_icon_content"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
-                    android:src="@drawable/ic_flip_rear"
+                    android:src="@drawable/ic_flip_camera"
                     android:layout_gravity="center"
                     android:contentDescription="@string/flip_camera"/>
 
@@ -1073,56 +1598,8 @@
         <!-- v1.11：放大拉条已删——只允许固定焦段（24/35/50/85），
              手动放大（双指缩放）也已禁用，zoom_bar_panel 整个去掉 -->
 
-        <LinearLayout
-            android:id="@+id/exposure_bar_panel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="16dp"
-            android:visibility="gone"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/exposure_plus_icon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:src="@drawable/exposure_plus"
-                android:layout_marginBottom="8dp"
-                android:importantForAccessibility="no"/>
-
-            <FrameLayout
-                android:layout_width="wrap_content"
-                android:layout_height="250dp">
-
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="1dp"
-                    android:layout_gravity="center"
-                    android:background="#99ffffff"/>
-
-                <app.grapheneos.camera.ui.seekbar.ExposureBar
-                    android:id="@+id/exposure_bar"
-                    android:layout_width="wrap_content"
-                    android:progressTint="@android:color/transparent"
-                    android:thumb="@drawable/exposure_thumb"
-                    android:layout_height="250dp"
-                    android:contentDescription="@string/exposure_compensation"/>
-
-            </FrameLayout>
-
-            <ImageView
-                android:id="@+id/exposure_neg_icon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:src="@drawable/exposure_neg"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="24dp"
-                android:layout_gravity="center_horizontal"
-                android:importantForAccessibility="no"/>
-
-        </LinearLayout>
+        <!-- v1.42.0：曝光条从屏幕左侧竖条改成取景框内焦段条上方的横条，
+             旧的竖向面板整个删掉（新的在 preview_container 里，id 不变）。 -->
 
         <app.grapheneos.camera.ui.BottomTabLayout
             android:id="@+id/camera_mode_tabs"
@@ -1136,7 +1613,6 @@
             app:tabIndicatorFullWidth="false"
             app:tabIndicatorAnimationMode="linear"
             app:tabMode="auto"
-            app:tabIndicator="@drawable/mode_indicator"
             android:overScrollMode="never"
             app:tabIndicatorHeight="30dp"
             app:tabTextColor="@android:color/white"
@@ -1178,21 +1654,24 @@
             android:contentDescription="@string/settings"/>
 
         <!-- v1.11：闪光灯按钮移到右上角（和左上角齿轮对称），图标 + 状态小字；
-             点一下循环切换闪光模式（关 / 开 / 自动），id 不变，代码不用改 -->
+             点一下循环切换闪光模式（关 / 开 / 自动），id 不变，代码不用改
+             v1.44.0：和左上角展开按钮统一——固定 48dp 触控区、只留 24dp 图标，
+             常驻小字去掉（三种状态靠图标本身区分：关=带斜线、开=闪光、自动=带 A）；
+             切换时用 Snackbar 短暂显示文字说明（updateFilmFlashButton 里不弹，
+             只在点按切换时弹一次）。无障碍名称由代码按当前状态设。 -->
         <LinearLayout
             android:id="@+id/film_flash_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_alignParentTop="true"
             android:layout_alignParentEnd="true"
-            android:layout_marginTop="2dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="8dp"
             android:orientation="vertical"
             android:gravity="center"
-            android:padding="10dp"
             android:clickable="true"
             android:focusable="true"
-            android:background="?actionBarItemBackground">
+            android:background="?actionBarItemBackground"
+            android:contentDescription="@string/flash_off">
 
             <ImageView
                 android:id="@+id/film_flash_icon"
@@ -1201,30 +1680,24 @@
                 android:src="@drawable/flash_off"
                 android:importantForAccessibility="no"/>
 
-            <TextView
-                android:id="@+id/film_flash_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/flash_off"
-                android:textSize="10sp"
-                android:textColor="#F5F1E8"/>
-
         </LinearLayout>
 
 
         <!-- v1.12：85mm 是主摄 3.5 倍数字裁切，画质会下降；选中 85mm 时在取景框
-             右上角（闪光灯按钮下方）显示这个小字提醒，别的焦段隐藏 -->
+             右上角（闪光灯按钮下方）显示这个小字提醒，别的焦段隐藏。
+             v1.71.0：marginTop 66→72dp——闪光灯按钮底边在 64dp，只差 2dp，
+             字体放大后会贴上，留出间隙。 -->
         <TextView
             android:id="@+id/film_digital_crop_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_alignParentTop="true"
             android:layout_alignParentEnd="true"
-            android:layout_marginTop="66dp"
-            android:layout_marginEnd="10dp"
+            android:layout_marginTop="72dp"
+            android:layout_marginEnd="16dp"
             android:text="【数字裁切】"
             android:textSize="10sp"
-            android:textColor="#FF8A3D"
+            android:textColor="@color/film_accent"
             android:background="#80000000"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"

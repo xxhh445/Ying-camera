@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- v1.44.0 镜头翻转图标：相机 + 循环箭头（替代原来容易被当成相册的
+         风景山水剪影 ic_flip_rear / 小人剪影 ic_flip_front）。前后镜头
+         共用同一个图标，不再按镜头换。 -->
+    <!-- 循环箭头：从右上绕过顶部到左下的弧线（描边），箭头朝下 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/film_text_primary"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M18.5,13.5 A7.5,7.5 0 1,0 5.5,13.5"/>
+    <!-- 箭头头：朝下的小三角，接在弧线左端 -->
+    <path
+        android:fillColor="@color/film_text_primary"
+        android:pathData="M5.5,16.5 L1.5,11.5 L9.5,11.5 Z"/>
+    <!-- 相机机身：圆角矩形 -->
+    <path
+        android:fillColor="@color/film_text_primary"
+        android:pathData="M8,14 L16,14 A1,1 0 0,1 17,15 L17,19 A1,1 0 0,1 16,20 L8,20 A1,1 0 0,1 7,19 L7,15 A1,1 0 0,1 8,14 Z"/>
+    <!-- 取景器小凸起 -->
+    <path
+        android:fillColor="@color/film_text_primary"
+        android:pathData="M10,14 L10.5,12 L13.5,12 L14,14 Z"/>
+    <!-- 镜头：深色圆孔 -->
+    <path
+        android:fillColor="@color/film_bg"
+        android:pathData="M12,17 m-2.2,0 a2.2,2.2 0 1,1 4.4,0 a2.2,2.2 0 1,1 -4.4,0"/>
+</vector>

@@ -24,6 +24,7 @@ import app.grapheneos.camera.ui.activities.SecureMainActivity
 import app.grapheneos.camera.ui.showIgnoringShortEdgeMode
 import app.grapheneos.camera.util.printStackTraceToString
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.lin.filmcam.film.FilmMode
 
 private const val imageFileFormat = ".jpg"
 
@@ -109,8 +110,25 @@ class ImageCapturer(val mActivity: MainActivity) {
             targetThumbnailWidth = preview.width,
             targetThumbnailHeight = preview.height,
             // v1 胶片机：拍照瞬间锁定的档案（拍完再切换不影响这张）
-            filmLook = mActivity.filmController.current,
+            // v1.19.0 原画模式：filmLook = null，ImageSaver 不跑胶片管线，
+            // 成片就是相机原生输出（焦段裁切照常，裁切是取景不是滤镜）。
+            // AI 模式和原画一样：filmLook = null，成片就是无滤镜原片，
+            // 不套胶片 LUT、不套调色盘；但 AI 修图要底片重渲染，所以
+            // saveOriginalCopy = true，让 ImageSaver 再存一份底片
+            // （原画模式不存底片，因为成片本身就是原片；AI 模式成片会被
+            // AI 修图覆盖，底片必须另存一份）。
+            // v1.32.0 叠加模式：原画模式里叠了一台相机 = 传那台相机的档案，
+            // ImageSaver 先跑胶片管线再套调色盘（胶片 → 盘，和预览同一个顺序）；
+            // 没叠加还是 null。相机模式照常传当前相机，盘不传（两个模式独立）。
+            filmLook = when (mActivity.filmController.mode) {
+                FilmMode.ORIGINAL -> mActivity.filmController.overlayProfile
+                FilmMode.AI -> null
+                else -> mActivity.filmController.current
+            },
             keepOriginal = mActivity.filmController.keepOriginal,
+            // AI 模式：成片就是原片，但仍要另存一份底片给 AI 修图用
+            // （见上面 filmLook 的注释；原画模式不存，因为成片本身就是原片）。
+            saveOriginalCopy = mActivity.filmController.mode == FilmMode.AI,
             // 焦段裁切：拍照瞬间锁定的裁切系数（拍完再切换档位不影响这张）
             cropFactor = mActivity.filmController.cropFactor,
             // v1.2：拍照瞬间锁定的色温 / 曝光（同上，拍完再改不影响这张）
@@ -120,6 +138,31 @@ class ImageCapturer(val mActivity: MainActivity) {
             filmWatermarkEnabled = mActivity.filmController.watermarkEnabled,
             // 1.6.0：拍照瞬间锁定的人像提亮开关
             filmFaceBrightenEnabled = mActivity.filmController.faceBrightenEnabled,
+            // v1.20.0：拍照瞬间锁定的调色盘（只在原画模式用；相机模式是胶片影调，
+            // 调色盘不上——两个模式彻底独立）。
+            // v1.32.0 叠加模式：原画模式里叠了一台相机时，上面 filmLook 传了
+            // 那台相机的档案，这里盘的值也照常传，ImageSaver 就先跑胶片管线
+            // 再套盘（混合模式）；没叠加还是只有盘。
+            // v1.28.0 修正：之前这里无条件传盘的值，ImageSaver 只要盘是 active
+            // 就套，相机模式的成片也被叠了一层盘的色彩。现在相机模式传 0，
+            // Palette.isActive 为 false，ImageSaver 跳过套盘；盘的设置还存在
+            // FilmController 里，切回原画模式还在。
+            paletteTone = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.paletteTone else 0f,
+            paletteColor = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.paletteColor else 0f,
+            paletteIntensity = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.paletteIntensity else 0f,
+            // v1.21.0：当前风格的底色暖度
+            paletteWarmth = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.paletteWarmth else 0f,
+            // v1.36.0 相册：记进数据库要用的拍摄信息（拍照瞬间锁定）。
+            // 调色盘只在原画模式用，相机模式记标准/无叠加。
+            focalLengthMm = mActivity.filmController.focalLengthMm,
+            paletteStyleId = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.paletteStyleId else "standard",
+            overlayCameraId = if (mActivity.filmController.mode == FilmMode.ORIGINAL)
+                mActivity.filmController.overlayCameraId else null,
         )
 
         currentImageSaver = imageSaver
@@ -189,6 +232,9 @@ class ImageCapturer(val mActivity: MainActivity) {
 
     fun onImageSaverSuccess(item: CapturedItem) {
         camConfig.updateLastCapturedItem(item)
+        // v1.69.0 AI 模式：成片已落盘、记录已入库，拍完自动跑 AI 修图
+        // （非 AI 模式时 onCaptureSaved 直接返回，什么都不做）。
+        mActivity.onCaptureSaved()
 
         if (mActivity is SecureMainActivity) {
             mActivity.capturedItems.add(item)

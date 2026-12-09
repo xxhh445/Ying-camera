@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.37.0 相册网格缩略图的底色：8dp 圆角 + 深灰底。
+     v1.45.0：圆角 8→6dp，和 4dp 间距、16dp 外边距一起收紧，
+     不再有大圆角 + 紧贴造成的不规则黑缝。
+     v1.71.0 全局 UI 优化：圆角改回 8dp，统一成 S 档（ImageView 的
+     clipToOutline 跟这张底走，裁切弧度自动一致）。注意：v1.45.0 的
+     黑缝顾虑仍在，真机上核对网格缝隙，没问题再留着。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="8dp" />
+    <solid android:color="#1A1A1A" />
+</shape>

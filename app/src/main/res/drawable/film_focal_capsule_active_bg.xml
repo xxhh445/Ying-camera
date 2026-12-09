@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.61.0 焦段选中档底板：和 film_capsule_active_bg 同一套语言，
+     但更轻一点——底色 90% 不透明（取景画面微微透出来，不像一块实心板子
+     压在画面上），圆角 8dp。只给焦段 pill 用，模式药丸和参数行入口
+     仍用 film_capsule_active_bg。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#E6292A2D"/>
+            <corners android:radius="8dp"/>
+        </shape>
+    </item>
+</ripple>

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.0 相册网格的一张照片：缩略图 + 右下角小标记（★ 收藏 / ✓ 已导出）+
+     多选时的遮罩和勾。格子是正方形，高度由 Adapter 按屏幕宽度算好。
+     v1.37.0：缩略图 8dp 圆角 + 格子间距 2dp，看着不那么毛坯。
+     v1.45.0 状态角标重做（和多选状态彻底分开）：
+     - 收藏：左上角小星标（琥珀星 + 半透明深底圆，20dp）。
+     - 已导出：右下角托盘上箭头图标（白线 + 半透明深底圆，20dp），
+       不再用孤立的大对勾 ✓，不和多选的勾混淆。
+     - 多选：右上角圆圈（未选 = 白边空心圆，已选 = 橙实心圆 + 白勾，
+       24dp）；多选时隐藏已导出角标，只留选择圆圈。
+     - 三个角标各在各的角（左上 / 右上 / 右下），不重叠；都只是展示，
+       不必伪装成 48dp 按钮。
+     - 间距改由 ItemDecoration 给（见 AlbumActivity），这里不再留 margin。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <ImageView
+        android:id="@+id/album_photo_thumb"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:background="@drawable/album_thumb_bg"
+        android:clipToOutline="true" />
+
+    <!-- 选中时的半透明遮罩 -->
+    <View
+        android:id="@+id/album_photo_selected_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80000000"
+        android:visibility="gone" />
+
+    <!-- 收藏：左上角星标 -->
+    <ImageView
+        android:id="@+id/album_photo_favorite"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="4dp"
+        android:background="@drawable/album_badge_bg"
+        android:src="@drawable/ic_album_star"
+        android:scaleType="fitCenter"
+        android:padding="3dp"
+        android:contentDescription="@string/album_favorited"
+        android:visibility="gone" />
+
+    <!-- 已导出：右下角托盘上箭头。
+         v1.61.0：20→16dp、底板更小更轻（只是状态角标，不是可点按钮）；
+         复杂背景上仍靠半透明深底可读；多选时隐藏，只留选择圆圈。 -->
+    <ImageView
+        android:id="@+id/album_photo_exported"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="4dp"
+        android:background="@drawable/album_badge_bg"
+        android:src="@drawable/ic_album_exported"
+        android:scaleType="fitCenter"
+        android:padding="3dp"
+        android:contentDescription="@string/album_exported_label"
+        android:visibility="gone" />
+
+    <!-- 多选圆圈：右上角（未选空心圆 / 已选橙实心圆 + 白勾） -->
+    <ImageView
+        android:id="@+id/album_photo_check"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="6dp"
+        android:src="@drawable/ic_album_select_empty"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/album_select"
+        android:visibility="gone" />
+</FrameLayout>

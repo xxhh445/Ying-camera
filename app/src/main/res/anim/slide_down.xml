@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v1.71.0 全局 UI 优化：设置面板进场改成 150ms 淡入 + 轻微上滑，
+     和滑条面板（film_slider_panel，150ms 淡入）一致。
+     之前是底包的 scale(-2.0) + 从 -100% 平移下来（200ms），
+     和 App 里其他面板的进场手感不统一。只改进场；出场仍用 slide_up。 -->
 <set
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:fillEnabled="true"
     android:fillAfter="true">
 
-    <scale
-        android:duration="@android:integer/config_shortAnimTime"
-        android:fromXScale="-2.0"
-        android:fromYScale="-2.0"
-        android:pivotX="50%"
-        android:pivotY="0%"
-        android:toXScale="1.0"
-        android:toYScale="1.0"/>
+    <alpha
+        android:duration="150"
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0"/>
 
     <translate
-        android:duration="@android:integer/config_shortAnimTime"
-        android:fromYDelta="-100%"
-        android:interpolator="@android:anim/accelerate_interpolator"
+        android:duration="150"
+        android:fromYDelta="16dp"
+        android:interpolator="@android:anim/decelerate_interpolator"
         android:toYDelta="0"/>
 
 </set>

@@ -21,10 +21,15 @@
     <dimen name="action_bar_height">60dp</dimen>
 
     <dimen name="settings_dialog_switch_height">24dp</dimen>
-
     <item name="settings_dialog_switch_scale" format="float" type="integer">0.8</item>
+
     <!-- v1.13：取景框圆角半径（PreviewView 裁剪 + CropFrameView 画布裁剪同值） -->
     <dimen name="preview_corner_radius">16dp</dimen>
     <!-- v1.13：取景框左右留边 -->
     <dimen name="preview_side_margin">12dp</dimen>
+
+    <!-- v1.44.0 统一设计 token：间距体系 4 / 8 / 12 / 16 / 24，
+         圆角分三档（小 8 / 中 12 / 大 16），常用触控区不小于 48dp，
+         图标 24dp，页面水平边距 16dp。布局里新加/改动的地方优先用这些，
+         不再到处硬编码 dp 数。 -->
 </resources>

@@ -26,8 +26,9 @@ import kotlin.math.pow
  * 增益调色，再用 3D LUT 做三线性插值——和烤片管线（FilmProcessor）
  * 同样的顺序（色温/曝光 → LUT），所以预览和成片的颜色一致。
  *
- * LUT 以 2D 位图形式传给 shader：33³ 的 LUT 打包成一张 1089×33 的图，
- * 像素 (r + g*33, b) = LUT[b][g][r]；shader 里对 8 个角点取样再三线性插值。
+ * LUT 以 2D 位图形式传给 shader：边长为 size 的 LUT 打包成一张
+ * size²×size 的图，像素 (r + g*size, b) = LUT[b][g][r]（33³ → 1089×33，
+ * 25³ → 625×25；边长从文件读，不固定为 33）；shader 里对 8 个角点取样再三线性插值。
  * 取样点取在纹素正中心（+0.5），所以无论纹理是 nearest 还是 linear 过滤，
  * 采到的都是准确的格点值（已用 Python 对 fqsr.cube 验证过，
  * 和 CPU 三线性插值的结果最大误差 1.5e-07）。
@@ -130,24 +131,21 @@ object LutPreviewEffect {
     }
 
     /**
-     * 给 PreviewView 挂上 LUT 预览效果。
-     * @param lutAsset 当前档案的 LUT（null = 参数化档案，不挂效果，返回 false）
-     * @param tempKelvin 用户色温（null = 自动，不加色温偏移）
-     * @param exposureEv 用户曝光（EV）
-     * @return true = 效果已挂上；false = 没挂（低版本 / 无 LUT / 加载失败），
-     *         调用方用色罩近似。
+     * 造一个 LUT 预览效果（不挂到 View 上）。返回 null = 没 LUT / 加载失败 /
+     * 挂载失败，调用方用色罩近似。v1.32.0 叠加模式要把 LUT 效果和调色盘
+     * 效果链起来（RenderEffect.createChainEffect），所以把「造效果」
+     * 从「挂效果」里拆出来。
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun applyTo(
+    fun buildEffect(
         context: Context,
-        previewView: PreviewView,
         lutAsset: String?,
         tempKelvin: Int?,
         exposureEv: Float,
-    ): Boolean {
-        if (lutAsset == null) return false
-        val lutBitmap = loadLutBitmap(context, lutAsset) ?: return false
-        // 打包图的高度就是 LUT 边长（33）
+    ): RenderEffect? {
+        if (lutAsset == null) return null
+        val lutBitmap = loadLutBitmap(context, lutAsset) ?: return null
+        // 打包图的高度就是 LUT 边长（从文件读：25³ 的 LUT 高 25，33³ 的高 33）
         val lutSize = lutBitmap.height.toFloat()
         // 用户色温增益（和烤片管线同一组参数）：kelvinMatrix 的对角线
         // （ColorMatrix 的 20 个值是行优先的 4×5 矩阵；kelvinMatrix 是对角阵，
@@ -174,15 +172,36 @@ object LutPreviewEffect {
                     Shader.TileMode.CLAMP,
                 ),
             )
-            previewView.setRenderEffect(
-                RenderEffect.createRuntimeShaderEffect(shader, "inputShader"),
-            )
-            true
+            RenderEffect.createRuntimeShaderEffect(shader, "inputShader")
         } catch (e: Exception) {
             Log.w(TAG, "LUT 预览效果挂载失败，回落色罩", e)
-            previewView.setRenderEffect(null)
-            false
+            null
         }
+    }
+
+    /**
+     * 给 PreviewView 挂上 LUT 预览效果。
+     * @param lutAsset 当前档案的 LUT（null = 参数化档案，不挂效果，返回 false）
+     * @param tempKelvin 用户色温（null = 自动，不加色温偏移）
+     * @param exposureEv 用户曝光（EV）
+     * @return true = 效果已挂上；false = 没挂（低版本 / 无 LUT / 加载失败），
+     *         调用方用色罩近似。
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun applyTo(
+        context: Context,
+        previewView: PreviewView,
+        lutAsset: String?,
+        tempKelvin: Int?,
+        exposureEv: Float,
+    ): Boolean {
+        val effect = buildEffect(context, lutAsset, tempKelvin, exposureEv)
+        if (effect == null) {
+            previewView.setRenderEffect(null)
+            return false
+        }
+        previewView.setRenderEffect(effect)
+        return true
     }
 
     /** 摘掉 LUT 预览效果（切到参数化档案 / 低版本时调用）。 */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.46.0 详情页信息区：底片状态小标签底（中性深灰）。
+     v1.71.0 全局 UI 优化：圆角 6→8dp，统一成 S 档。
+     标签文字 11sp 次级灰，不用大面积橙色；只表达“有底片/无底片”。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="8dp" />
+    <solid android:color="#1F1F1F" />
+</shape>

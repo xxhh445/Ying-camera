@@ -6,6 +6,8 @@
 
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <!-- v1.71.0 全局 UI 优化：弹窗圆角统一 16dp（见 ThemeOverlay.Film.AlertDialog）。 -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Film.AlertDialog</item>
     </style>
 
     <style name="Theme.App" parent="Theme.Material3.DayNight.NoActionBar">
@@ -13,11 +15,37 @@
 
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Film.AlertDialog</item>
+    </style>
+
+    <!-- v1.71.0 全局 UI 优化：弹窗圆角统一 16dp（M3 默认 28dp 太圆，
+         和自家面板 16dp 不搭）。M3 弹窗的圆角走 alertDialogStyle 里的
+         shapeAppearance，不是 dialogCornerRadius（那个属性只对旧版
+         MaterialComponents 弹窗生效）；所以这里覆写 alertDialogStyle，
+         把容器形状从 ExtraLarge（28dp）换成 Large（16dp）。
+         四个 Activity 主题（Theme.Camera / Theme.App / Theme.Album /
+         Theme.Viewer）都把 materialAlertDialogTheme 指到这里。 -->
+    <style name="ShapeAppearance.Film.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+
+    <style name="Widget.Film.AlertDialog" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/ShapeAppearance.Film.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.Film.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/Widget.Film.AlertDialog</item>
     </style>
 
     <style name="Theme.SettingsDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog.Centered">
         <item name="android:windowMinWidthMinor">100%</item>
         <item name="android:windowMinWidthMajor">100%</item>
+        <!-- v1.61.0：开关启用态用品牌橙（之前是 Material3 默认蓝）。
+             MaterialSwitch 的选中轨道/拇指跟 colorPrimary 走；关闭态
+             是中性深灰（surface 派生），不用另写。拇指上的勾用深色。 -->
+        <item name="colorPrimary">@color/film_accent</item>
+        <item name="colorOnPrimary">@color/film_bg</item>
     </style>
 
     <style name="ShapeAppearance.Image.PILL" parent="">
@@ -29,8 +57,19 @@
     <style name="ShapeAppearance.Film.Thumb" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">12dp</item>
-        <item name="strokeWidth">2dp</item>
+        <item name="strokeWidth">1dp</item>
         <item name="strokeColor">@android:color/white</item>
+    </style>
+
+    <!-- v1.37.0 相册专用主题：全黑、无系统 ActionBar（Theme.Viewer 是
+         DayNight + 有 ActionBar，浅色模式下相册顶上会露一条白杠，
+         还盖住布局自己的返回键；Viewer 活动还在用 Theme.Viewer，别动它）。 -->
+    <style name="Theme.Album" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Film.AlertDialog</item>
     </style>
 
     <style name="Theme.Viewer" parent="Theme.Material3.DayNight">
@@ -47,6 +86,7 @@
         <item name="android:homeAsUpIndicator">@drawable/back_white</item>
 
         <item name="actionOverflowButtonStyle">@style/WhiteOverflowButtonStyle</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Film.AlertDialog</item>
     </style>
 
     <style name="WhiteOverflowButtonStyle" parent="Widget.AppCompat.ActionButton.Overflow">

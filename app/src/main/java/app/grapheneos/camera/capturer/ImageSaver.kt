@@ -1,7 +1,6 @@
 package app.grapheneos.camera.capturer
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,6 +14,7 @@ import android.provider.MediaStore
 import android.system.Os
 import android.util.Log
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.annotation.Px
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -39,7 +39,9 @@ import java.io.FileOutputStream
 import app.grapheneos.camera.util.ImageResizer
 import app.grapheneos.camera.util.executeIfAlive
 import app.grapheneos.camera.util.getTreeDocumentUri
-import app.grapheneos.camera.util.removePendingFlagFromUri
+import com.lin.filmcam.album.AlbumRepository
+import com.lin.filmcam.album.AlbumStorage
+import com.lin.filmcam.album.Photo
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -83,6 +85,9 @@ class ImageSaver(
     val filmLook: FilmProfile? = null,
     // ---- v1.4 保留原始照片：开 = 除了胶片成片，再存一张没加影调的原片 ----
     val keepOriginal: Boolean = false,
+    // ---- AI 模式：filmLook == null（成片就是原片），但 AI 修图要底片重渲染，
+    // 所以仍要另存一份底片（_orig）。原画模式不用，因为成片本身就是原片。 ----
+    val saveOriginalCopy: Boolean = false,
     // ---- 焦段裁切：框的宽高各占成片的比例（24mm = 1.0 不裁；35mm ≈ 0.686；
     // 50mm = 0.48；85mm ≈ 0.282）。拍照时按此对成片做中心裁切，框外丢弃。
     val cropFactor: Float = 1f,
@@ -93,11 +98,29 @@ class ImageSaver(
     val filmWatermarkEnabled: Boolean = true,
     // ---- 1.6.0 人像提亮：开 = 拍完检测到人脸时只提亮脸部。拍照瞬间锁定。 ----
     val filmFaceBrightenEnabled: Boolean = true,
+    // ---- v1.20.0 调色盘：原画模式的色调/色彩/强度。拍照瞬间锁定。
+    // 只在原画模式用（相机模式有胶片影调，不上盘）。强度 0 或色调色彩
+    // 都为 0 = 盘不起作用，成片就是相机原生 JPEG，不重新编码。 ----
+    val paletteTone: Float = 0f,
+    val paletteColor: Float = 0f,
+    val paletteIntensity: Float = 100f,
+    // ---- v1.21.0 调色盘风格的底色暖度（−100 偏冷 … +100 偏暖）。拍照瞬间锁定。 ----
+    val paletteWarmth: Float = 0f,
+    // ---- v1.36.0 相册：记进数据库要用的拍摄信息。拍照瞬间锁定。 ----
+    val focalLengthMm: Int = 24,
+    val paletteStyleId: String = "standard",
+    val overlayCameraId: String? = null,
 ) : ImageCapture.OnImageCapturedCallback()
 {
     val captureTime = Date()
     val contentResolver = appContext.contentResolver
     val mainThreadExecutor = appContext.mainExecutor
+
+    /**
+     * v1.36.0 相册：默认存储位置（MediaStore）时，成片/底片改存应用相册目录，
+     * 不再进系统相册。用户自选了 SAF 存储位置的，保持原行为不动。
+     */
+    private val useAlbumDir: Boolean = saveToMediaStore()
 
     private var isCancelled = false
 
@@ -203,12 +226,21 @@ class ImageSaver(
 
         processedJpegBytes = processExif(uncroppedJpegBytes)
 
-        // 1.8.1：记一笔实际拍照分辨率（确认 50MP 有没有真的用上；
-        // 相册里看成片像素尺寸也能确认：85mm 应为约 2304×1728 而不是 1156×867）
-        run {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(processedJpegBytes, 0, processedJpegBytes.size, bounds)
-            Log.d(TAG, "capture ${bounds.outWidth}x${bounds.outHeight}, cropFactor=$cropFactor")
+        // v1.51.0 成像链路调试记录（输入侧；结果侧在管线后记第二行）：
+        // 原始 JPEG → cropRect（CameraX 宽高比裁切）→ EXIF 处理后。
+        // 50MP 定位就看这两行：先确认相机实际给了多大，再看哪一层把它降下来了。
+        // 参考值（12.5MP 输入 3072×4096）：35mm → 2107×2809，50mm → 1475×1966，
+        // 85mm → 868×1156（竖向）；50MP 输入时 85mm 才是约 1735×2314。
+        var decodedSize = "n/a"
+        if (LOG_IMAGING_CHAIN) {
+            val origBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(uncroppedJpegBytes, 0, uncroppedJpegBytes.size, origBounds)
+            val procBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(processedJpegBytes, 0, processedJpegBytes.size, procBounds)
+            Log.d(TAG, "imaging chain: focal=${focalLengthMm}mm cropFactor=$cropFactor " +
+                "origJpeg=${origBounds.outWidth}x${origBounds.outHeight} " +
+                "cropRect=${cropRect?.let { "${it.width()}x${it.height()}" } ?: "none"} " +
+                "afterExif=${procBounds.outWidth}x${procBounds.outHeight} q=$jpegQuality")
         }
 
         // 焦段裁切（1.8.1）：区域解码，全分辨率——只解框内区域，不解整张图。
@@ -229,9 +261,12 @@ class ImageSaver(
                     else -> 0
                 }
                 val decoded = cropCenterRegion(processedJpegBytes, cropFactor)
-                croppedBitmap = FilmProcessor.rotateIfNeeded(decoded, degrees)
+                val cb = FilmProcessor.rotateIfNeeded(decoded, degrees)
+                croppedBitmap = cb
+                decodedSize = "${cb.width}x${cb.height}"
             } catch (e: Exception) {
                 Log.w(TAG, "focal crop failed, keeping full photo", e)
+                notifyProcessingFailed("裁切失败，已保留完整照片")
                 croppedBitmap = null
             }
         }
@@ -249,28 +284,90 @@ class ImageSaver(
             processedJpegBytes = originalJpegBytes
         }
 
-        // ---- v1 胶片机：在保存前把照片按当前档案烤成胶片照 ----
-        // 失败时不丢照片：回退到未烤片的原图（只记一条警告日志）。
-        if (filmLook != null) {
+        // ---- v1.51.0 统一位图管线：一次解码 → 胶片 → 调色盘 → 一次编码 ----
+        // 旧版：胶片编码 JPEG → 调色再解码 → 再编码 JPEG（叠加模式两次编解码，
+        // 还丢 EXIF UserComment，见审计 A5/A6）。新版全程只用位图，最后编一次。
+        // 顺序与参数不变：胶片在前、调色盘在后；水印仍在胶片阶段、调色盘之前。
+        // 回退语义与旧版一致：胶片失败 → 原图（仍可套盘）；调色失败 → 保留胶片结果。
+        // Bitmap 生命周期：FilmProcessor.process 会回收输入；调色盘不回收输入，
+        // 由调用方在成功后回收；裁切位图一旦进了胶片就失效，不可复用。
+        val paletteActive = com.lin.filmcam.film.Palette.isActive(
+            paletteTone, paletteColor, paletteIntensity, paletteWarmth)
+        if (filmLook != null || paletteActive) {
+            var inputBitmap: Bitmap? = croppedBitmap
+            var resultBitmap: Bitmap? = null
+            var filmFailed = false
             try {
-                val startOfFilm = timestamp()
-                processedJpegBytes = if (croppedBitmap != null) {
-                    // 裁切时锐化按比例加强（1.8.1）：框内像素少，观感上更需要锐化补偿
-                    // 1.15.0：加成系数 0.5→0.25（锐化过强反馈，见 MEMORY）
-                    val sharpenBoost = (1f + (1f - cropFactor) * 0.25f).coerceAtMost(2f)
-                    applyFilm(processedJpegBytes, filmLook, croppedBitmap, srcExif, sharpenBoost)
-                } else {
-                    applyFilm(processedJpegBytes, filmLook)
+                // ---- 胶片（位图级，不编码）----
+                if (filmLook != null) {
+                    try {
+                        val src = inputBitmap ?: decodeUpright(processedJpegBytes).also {
+                            decodedSize = "${it.width}x${it.height}"
+                        }
+                        inputBitmap = null // 已交给 process，生命周期归它
+                        val sharpenBoost = (1f + (1f - cropFactor) * 0.25f).coerceAtMost(2f)
+                        val startOfFilm = timestamp()
+                        resultBitmap = filmProcessBitmap(src, filmLook, sharpenBoost)
+                        logDuration(startOfFilm) { "film processing (${filmLook.id})" }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "film processing failed, keeping original photo", e)
+                        notifyProcessingFailed("影调处理失败，已保留原图")
+                        filmFailed = true
+                        resultBitmap = null
+                    }
                 }
-                logDuration(startOfFilm) { "film processing (${filmLook.id})" }
-            } catch (e: Exception) {
-                Log.w(TAG, "film processing failed, keeping original photo", e)
-                processedJpegBytes = originalJpegBytes
+                // ---- 调色盘（位图级，不编码）----
+                if (paletteActive) {
+                    try {
+                        val src = resultBitmap ?: inputBitmap
+                            ?: decodeUpright(originalJpegBytes).also {
+                                decodedSize = "${it.width}x${it.height}"
+                            }
+                        inputBitmap = null
+                        val startOfPalette = timestamp()
+                        val palBitmap = paletteProcessBitmap(src)
+                        src.recycle() // 调色成功：输入已画进新图，回收
+                        resultBitmap = palBitmap
+                        logDuration(startOfPalette) { "palette" }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "palette failed, keeping photo without palette", e)
+                        notifyProcessingFailed("影调处理失败，已保留原图")
+                        // resultBitmap 保持：胶片结果（若有）；否则 null → 原图
+                    }
+                }
+                // ---- 一次编码 ----
+                if (resultBitmap != null) {
+                    // UserComment：有胶片且胶片成功时写（旧版叠加模式会丢掉它）；
+                    // 只有调色（无胶片）时不写，与旧版一致。
+                    val comment =
+                        if (filmLook != null && !filmFailed) "影 \u00b7 ${filmLook.displayName}"
+                        else null
+                    processedJpegBytes = encodeBitmapWithExif(resultBitmap, srcExif, comment)
+                    resultBitmap.recycle()
+                    resultBitmap = null
+                } else if (filmLook != null) {
+                    processedJpegBytes = originalJpegBytes
+                }
+                // filmLook == null 且 resultBitmap == null（仅调色且失败）：
+                // processedJpegBytes 已是原图，不动。
+            } finally {
+                // 兜底回收：inputBitmap 只在"胶片没跑且调色没消耗它"时还活着；
+                // resultBitmap 只在编码前抛错时残留。已回收过的再调 recycle() 是安全的。
+                inputBitmap?.recycle()
+                resultBitmap?.recycle()
             }
-        }
-        if (croppedBitmap != null && filmLook == null) {
-            // 没进烤片管线（process 会回收输入），这里手动回收
+        } else if (croppedBitmap != null) {
+            // 既无胶片也无调色：成片就是原图字节，裁切位图不再需要
             croppedBitmap.recycle()
+        }
+
+        // v1.51.0 链路记录（结果侧）：解码/进管线尺寸 → 最终输出尺寸。
+        if (LOG_IMAGING_CHAIN) {
+            val outBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(processedJpegBytes, 0, processedJpegBytes.size, outBounds)
+            Log.d(TAG, "imaging chain result: decoded=$decodedSize " +
+                "out=${outBounds.outWidth}x${outBounds.outHeight} " +
+                "film=${filmLook?.id ?: "none"} paletteActive=$paletteActive")
         }
 
         val startOfWriting = timestamp()
@@ -309,19 +406,29 @@ class ImageSaver(
             throw ImageSaverException(Place.FILE_WRITE, e)
         }
 
-        if (saveToMediaStore()) {
-            try {
-                removePendingFlagFromUri(contentResolver, uri)
-            } catch (e: Exception) {
-                // don't delete the image in this case, since it's already fully written out
-                throw ImageSaverException(Place.FILE_WRITE_COMPLETION, e)
-            }
-        }
-        logDuration(startOfWriting) {"image writing (saveToMediaStore: ${saveToMediaStore()})"}
+        logDuration(startOfWriting) {"image writing (album: $useAlbumDir)"}
 
         // v1.4 保留原始照片：再存一张没加影调的原片（失败不影响成片，只记日志）
-        if (keepOriginal && filmLook != null) {
+        // AI 模式 filmLook == null 也存：成片就是原片，但 AI 修图要拿底片重渲染。
+        if (keepOriginal && (filmLook != null || saveOriginalCopy)) {
             saveOriginalPhoto(originalJpegBytes)
+        }
+
+        // v1.36.0 相册：默认存储位置时，把成片记进相册数据库
+        // （失败只记日志，不影响拍照；缩略图和回调照常走）。
+        // v1.51.0：record() 返回 -1 = 写库失败（文件已落盘、库里没记录），
+        // 此时提示用户，不只记日志。
+        if (useAlbumDir) {
+            try {
+                val rowId = recordAlbumPhoto()
+                if (rowId < 0) {
+                    Log.w(TAG, "failed to record photo in album")
+                    notifyProcessingFailed("照片已保存，但未记入相册")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "failed to record photo in album", e)
+                notifyProcessingFailed("照片已保存，但未记入相册")
+            }
         }
 
         val capturedItem = CapturedItem(ITEM_TYPE_IMAGE, dateString(), uri)
@@ -471,7 +578,8 @@ class ImageSaver(
         }
     }
 
-    /** 读 assets 里的 .cube 并解析；assetPath 为 null 或失败时返回 null。 */
+    /** 读 .cube 并解析；assetPath 为 null 或失败时返回 null。
+     *  失败就回落参数化管线。 */
     private fun loadFilmLut(assetPath: String?): CubeLut? {
         if (assetPath == null) return null
         lutCache[assetPath]?.let { return it }
@@ -487,34 +595,15 @@ class ImageSaver(
     }
 
     /**
-     * v1 胶片机：把 JPEG 按档案烤成胶片照（解码 → 转正 → 烤片 → 编码 → 抄 EXIF）。
-     * 1.8.1：裁切过的照片传 predecodedBitmap（区域解码 + 已转正）+ predecodedExif，
-     * 直接进管线，不再经过 JPEG 解码；sharpenBoost 按裁切比例加强锐化。
-     * 注意：长边超过 4096px 的照片会先下采样（见 FilmProcessor.MAX_DIMENSION）。
+     * v1.51.0：胶片处理（位图级，不编码）。从旧 applyFilm() 拆出：
+     * 人像检测 → FilmProcessor.process（含 LUT / 水印）。
+     * 输入位图由 process() 回收；输出是处理好的新位图，由调用方编码后回收。
      */
-    private fun applyFilm(
-        jpegBytes: ByteArray,
+    private fun filmProcessBitmap(
+        bitmap: Bitmap,
         profile: FilmProfile,
-        predecodedBitmap: Bitmap? = null,
-        predecodedExif: ExifInterface? = null,
         sharpenBoost: Float = 1f,
-    ): ByteArray {
-        // 1. EXIF 方向 → 旋转角度
-        val srcExif = predecodedExif ?: ExifInterface(ByteArrayInputStream(jpegBytes))
-        val orientation = srcExif.getAttributeInt(
-            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-
-        // 2. 解码（带长边上限）→ 转正 → 烤片
-        var bitmap = predecodedBitmap ?: run {
-            val decoded = FilmProcessor.decodeCapped(jpegBytes)
-            FilmProcessor.rotateIfNeeded(decoded, degrees)
-        }
+    ): Bitmap {
         // 人像保护（v1.10.0）：开 = 在转正后的图上检测人脸，算好遮罩和
         // 双向人脸增益（脸暗提亮、脸亮压暗）；有脸就返回遮罩，给 LUT 后的
         // 高光保护用。没脸 / 检测失败 / 开关关了 = 不处理，走正常流程。
@@ -527,7 +616,7 @@ class ImageSaver(
             val tone = profile.cameraTone
             if (tone.isBlank()) profile.cameraCode else "${profile.cameraCode} · $tone"
         } else null
-        bitmap = FilmProcessor.process(
+        return FilmProcessor.process(
             bitmap, profile, captureTime,
             tempKelvin = filmTempKelvin, exposureEv = filmExposureEv,
             lut = loadFilmLut(profile.lutAsset),
@@ -538,37 +627,54 @@ class ImageSaver(
             faceEv = faceResult?.faceEv ?: 0f,
             sharpenBoost = sharpenBoost,
         )
-        val outW = bitmap.width
-        val outH = bitmap.height
+    }
 
-        // 3. 重新编码 JPEG
-        val baos = ByteArrayOutputStream(jpegBytes.size)
-        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, jpegQuality, baos)
-        bitmap.recycle()
-        val newJpeg = baos.toByteArray()
+    /**
+     * v1.51.0：调色盘（位图级，不编码）。从旧 applyPalette() 拆出：
+     * 只套 Palette.colorMatrix（和预览同一个矩阵），不碰颗粒/晕影/暗角/锐化。
+     * 不回收输入位图（调用方决定生命周期：调色失败时要保留胶片结果继续编码）。
+     */
+    private fun paletteProcessBitmap(bitmap: Bitmap): Bitmap {
+        val matrix = com.lin.filmcam.film.Palette.colorMatrix(
+            paletteTone, paletteColor, paletteIntensity, paletteWarmth)
+        val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+        }
+        canvas.drawBitmap(bitmap, 0f, 0f, paint)
+        return out
+    }
 
-        // 4. EXIF 抄回（经临时文件，因为 ExifInterface.saveAttributes() 需要可写文件）
-        val tmpFile = File(appContext.cacheDir, "film_tmp_${System.nanoTime()}.jpg")
-        try {
-            FileOutputStream(tmpFile).use { it.write(newJpeg) }
-            val dstExif = ExifInterface(tmpFile)
-            for (tag in FILM_EXIF_TAGS_TO_COPY) {
-                srcExif.getAttribute(tag)?.let { dstExif.setAttribute(tag, it) }
+    /**
+     * v1.51.0：解码 JPEG 并按其自身 EXIF 方向转正（长边封顶 4096）。
+     * 统一管线用：裁切位图不可用时现解；胶片失败后重解原图时也用它
+     * （原图字节自身的方向标签才是准的，不能套用成片的 srcExif）。
+     */
+    private fun decodeUpright(jpegBytes: ByteArray): Bitmap {
+        val exif = ExifInterface(ByteArrayInputStream(jpegBytes))
+        val degrees = when (exif.getAttributeInt(
+            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            else -> 0
+        }
+        return FilmProcessor.rotateIfNeeded(
+            FilmProcessor.decodeCapped(jpegBytes), degrees)
+    }
+
+    /**
+     * v1.51.0：处理失败的用户提示（不只记日志）。后台线程调，
+     * 用 mainThreadExecutor 抛到主线程弹 Toast。
+     */
+    private fun notifyProcessingFailed(message: String) {
+        mainThreadExecutor.execute {
+            try {
+                Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Log.w(TAG, "failed to show processing-failed toast", e)
             }
-            // 方向已烤进像素，方向标签归 1；尺寸按新图重写
-            dstExif.setAttribute(
-                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            dstExif.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, outW.toString())
-            dstExif.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, outH.toString())
-            dstExif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, outW.toString())
-            dstExif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, outH.toString())
-            // 标记这张是胶片机烤过的（方便以后识别 / 排查）
-            dstExif.setAttribute(
-                ExifInterface.TAG_USER_COMMENT, "影 \u00b7 ${profile.displayName}")
-            dstExif.saveAttributes()
-            return FileInputStream(tmpFile).use { it.readBytes() }
-        } finally {
-            tmpFile.delete()
         }
     }
 
@@ -598,37 +704,71 @@ class ImageSaver(
     }
 
     private fun fileNameOriginal(): String {
-        // v1.4 保留原始照片：同名 + _original 后缀，不带档案后缀
-        return IMAGE_NAME_PREFIX + dateString() + "_original" + imageFileFormat
+        // v1.36.0 相册：底片 = 成片名 + _orig（成片名里已带档案后缀）。
+        val name = fileName()
+        val dot = name.lastIndexOf('.')
+        return if (dot > 0) name.substring(0, dot) + "_orig" + name.substring(dot)
+        else name + "_orig"
     }
 
     private fun mimeType() = MimeTypeMap.getSingleton().getMimeTypeFromExtension(imageFileFormat) ?: "image/*"
 
     @Throws(Exception::class)
     fun obtainOutputUri(name: String = fileName()): Uri? {
-        if (saveToMediaStore()) {
-            val cv = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType())
-                put(MediaStore.MediaColumns.RELATIVE_PATH, DEFAULT_MEDIA_STORE_CAPTURE_PATH)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-
-            return contentResolver.insert(CamConfig.imageCollectionUri, cv)
-        } else {
-            try {
-                val treeUri = Uri.parse(storageLocation)
-                val treeDocumentUri = getTreeDocumentUri(treeUri)
-                return DocumentsContract.createDocument(contentResolver, treeDocumentUri, mimeType(), name)!!
-            } catch (e: Exception) {
-                appContext.mainExecutor.execute(imageCapturer::onStorageLocationNotFound)
-                skipErrorDialog = true
-                throw e
-            }
+        if (useAlbumDir) {
+            // v1.36.0 相册：默认存储位置时，成片/底片写进应用相册目录
+            // （文件 Uri，不再进 MediaStore；IS_PENDING 那套用不上）。
+            val dir = AlbumStorage.albumDir(appContext)
+            return Uri.fromFile(File(dir, name))
+        }
+        // 用户自选了 SAF 存储位置：原行为不动
+        try {
+            val treeUri = Uri.parse(storageLocation)
+            val treeDocumentUri = getTreeDocumentUri(treeUri)
+            return DocumentsContract.createDocument(contentResolver, treeDocumentUri, mimeType(), name)!!
+        } catch (e: Exception) {
+            appContext.mainExecutor.execute(imageCapturer::onStorageLocationNotFound)
+            skipErrorDialog = true
+            throw e
         }
     }
 
-    /** v1.4：把原图另存一份（_original 后缀）。失败只记日志，不影响成片。 */
+    /**
+     * v1.36.0 相册：把刚拍好的成片记进数据库（在写线程上跑，直接插库）。
+     * 成片和底片都按文件名在相册目录里找；底片只在 keepOriginal 开时存在。
+     */
+    private fun recordAlbumPhoto(): Long {
+        val dir = AlbumStorage.albumDir(appContext)
+        val file = File(dir, fileName())
+        if (!file.exists()) return -1L
+        val origFile = if (keepOriginal && (filmLook != null || saveOriginalCopy)) {
+            File(dir, fileNameOriginal()).takeIf { it.exists() }
+        } else null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val photo = Photo(
+            fileName = file.name,
+            filePath = file.absolutePath,
+            origFileName = origFile?.name,
+            origFilePath = origFile?.absolutePath,
+            takenAt = captureTime.time,
+            cameraId = filmLook?.id ?: "original",
+            cameraCode = filmLook?.cameraCode ?: "原画",
+            focalLengthMm = focalLengthMm,
+            width = bounds.outWidth,
+            height = bounds.outHeight,
+            fileSize = file.length(),
+            paletteTone = paletteTone,
+            paletteColor = paletteColor,
+            paletteIntensity = paletteIntensity,
+            paletteStyleId = paletteStyleId,
+            overlayCameraId = overlayCameraId,
+        )
+        return AlbumRepository.record(appContext, photo)
+    }
+
+    /** v1.4：把原图另存一份（_orig 后缀）。失败只记日志，不影响成片。
+     * v1.36.0：底片和成片一样写进相册目录（obtainOutputUri 决定位置）。 */
     private fun saveOriginalPhoto(bytes: ByteArray) {
         try {
             val uri = obtainOutputUri(fileNameOriginal()) ?: return
@@ -653,15 +793,18 @@ class ImageSaver(
                 deleteIncompleteImage(uri)
                 throw e
             }
-            if (saveToMediaStore()) {
-                removePendingFlagFromUri(contentResolver, uri)
-            }
+            // 相册文件没有 IS_PENDING，不用处理；SAF 位置原来也没有这一步
         } catch (e: Exception) {
             Log.w(TAG, "failed to save original photo", e)
         }
     }
 
     private fun deleteIncompleteImage(uri: Uri) {
+        // v1.36.0 相册文件是 file:// Uri，直接删文件
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).delete() }
+            return
+        }
         try {
             val num = contentResolver.delete(uri, null, null)
             check(num == 1) { "unexpected number of deleted rows: $num" }
@@ -695,8 +838,17 @@ class ImageSaver(
         private const val TAG = "ImageSaver"
         private const val LOG_DURATION = false
 
-        /** 烤片后要从原图抄回新图的 EXIF 标签（方向、尺寸除外，单独处理）。 */
-        private val FILM_EXIF_TAGS_TO_COPY = arrayOf(
+        /**
+         * v1.51.0 成像链路调试记录开关：开 = 每张照片记两行链路日志
+         * （输入侧 + 结果侧，见 saveImageInner），关 = 不记。
+         * 有界（每张照片固定两行，不随像素量增长），默认开；
+         * 嫌 logcat 吵就改 false。定位 50MP / 分辨率回归就看这两行。
+         */
+        private const val LOG_IMAGING_CHAIN = true
+
+        /** 烤片后要从原图抄回新图的 EXIF 标签（方向、尺寸除外，单独处理）。
+         *  internal：相册 v2 的二次换滤镜 / 带框导出用同一张表，EXIF 行为一致。 */
+        internal val FILM_EXIF_TAGS_TO_COPY = arrayOf(
             ExifInterface.TAG_DATETIME,
             ExifInterface.TAG_DATETIME_ORIGINAL,
             ExifInterface.TAG_DATETIME_DIGITIZED,

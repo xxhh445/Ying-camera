@@ -6,11 +6,13 @@ package com.lin.filmcam.film
  * 输入：取景帧测到的场景数据（SceneStats）——平均亮度、冷暖、人脸、时间。
  * 输出：AutoDecision——该用哪台相机、曝光补多少、为什么（给界面上显示）。
  *
- * 规则是启发式的（不是 AI 识图），按亮度 / 冷暖 / 人脸 / 时间分档匹配：
- * - 很暗（夜里）→ NT16（800T 夜景片）；
- * - 有人脸 → S 67（Portra 400，人像）；
- * - 很暖 + 够亮（日落）→ Classic U；
- * - 偏暖 → FXN R；偏冷（阴天）→ LEICA；中性晴天 → FQS R。
+ * 规则是启发式的（不是 AI 识图），按亮度 / 冷暖 / 人脸 / 时间分档匹配。
+ * v1.57.0：只在可见的 5 台里挑（其余 12 台已隐藏）：
+ * - 很暗（夜里）→ 135 SR（电影感，夜景城市）；
+ * - 有人脸 → FXN R（富士 NC，肤色友好）；
+ * - 很暖 + 够亮（日落）→ FXN R（暖调通用）；
+ * - 偏暖 → FXN R；偏冷（阴天）→ GRD R（蓝绿冷调）；中性晴天 → PAF R
+ *   （明信片，晴天均匀光线最佳）。
  *
  * 曝光只做后处理曝光（不动相机硬件曝光）：亮场景压一点保高光，
  * 暗场景提一点；NT16 在白天额外再压（它的 2383 打印 LUT 会提亮中间调，
@@ -55,17 +57,21 @@ object AutoMode {
         val warm = stats.warmth
         return when {
             lum < 0.22f ->
-                Triple("nt16", "夜景", "night")
+                // v1.60.0：夜景原来给 135 SR，135 SR 隐藏了，改 FXN R
+                // （暖调 + v3 LUT 提亮暗部，夜里最合适）。
+                Triple("fxnr", "夜景", "night")
             stats.hasFace ->
-                Triple("s67", "人像", "portrait")
+                Triple("fxnr", "人像", "portrait")
             warm > 0.18f && lum > 0.4f ->
-                Triple("classicu", "日落暖调", "golden")
+                Triple("fxnr", "日落暖调", "golden")
             warm > 0.07f ->
                 Triple("fxnr", "暖调", "warm")
             warm < -0.07f ->
-                Triple("leica", "阴天冷调", "cool")
+                // v1.60.0：阴天冷调原来给 GRD R，GRD R 隐藏了，改 OFM R
+                // （黄蓝清淡、暗部偏冷，三台里最冷的一台）。
+                Triple("ofmr", "阴天冷调", "cool")
             else ->
-                Triple("fqsr", "晴天", "daylight")
+                Triple("pafr", "晴天", "daylight")
         }
     }
 

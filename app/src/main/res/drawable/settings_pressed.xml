@@ -9,7 +9,9 @@
                 android:left="8dp"
                 android:right="8dp"/>
             <solid android:color="?attr/colorSurfaceVariant"/>
-            <corners android:radius="100dp"/>
+            <!-- v1.71.0：圆角 100→9dp——这张底高 18dp，9dp 正好是半高，
+                 就是全圆角（pill）写法，100dp 是同一意思的旧写法，统一掉。 -->
+            <corners android:radius="9dp"/>
         </shape>
     </item>
     <item android:drawable="@drawable/dropdown"

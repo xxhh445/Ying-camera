@@ -57,11 +57,17 @@ data class FilmProfile(
     /** 选择器卡通图（drawable 资源 id，0 = 没有）：卡片顶部显示的相机卡通抠图。 */
     val cartoonResId: Int = 0,
     /**
+     * v1.57.0：隐藏（不删档案）。隐藏的相机不在底部选择器、左右滑动、
+     * 自动选机里出现；相册二次换滤镜仍列出全部（老照片还能换回它），
+     * byId 也仍能按 id 找到它。以后想恢复 = 把这行改回 false。
+     */
+    val hidden: Boolean = false,
+    /**
      * 内置 3D LUT（assets 里的 .cube 文件，如 "luts/dfuns.cube"，null = 不用 LUT）。
      * 有 LUT 时，颜色/影调完全由 LUT 定（t3mujinpack 的真实胶卷 Lab 曲线烤出来的），
      * 管线会跳过档案的线性色调矩阵（wbGains/饱和/色温/对比/亮度）和逐通道曲线，
      * 只保留用户调的色温/曝光（在 LUT 之前）和颗粒/暗角/光晕/漏光（在 LUT 之后）。
-     * 没有 LUT 的档案（CCD R、GRD R、Inst C、NT16）走原来的参数化管线。
+     * 没有 LUT 的档案（CCD R、GRD R、Inst C、LEICA、HASSELBLAD）走原来的参数化管线。
      */
     val lutAsset: String? = null,
 
@@ -86,6 +92,15 @@ data class FilmProfile(
     val curveGamma: FloatArray = floatArrayOf(1f, 1f, 1f),
     /** 每通道的曲线中点 m（[R, G, B]），一般 0.45~0.55。 */
     val curveMid: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
+    /**
+     * 中性曲线（候选模式，成像校准 2026-11-30）：用接近恒等的轻微 S 曲线
+     * 代替标准有理曲线。标准曲线在 g=1、m=0.5 时把 0.5 推到约 0.75
+     * （y = 1.5·t/(t+0.5)），暗部与中间调被无理由大幅提亮；
+     * 中性曲线在 0、0.5、1 三点与恒等一致，暗部微压、高光微提，
+     * 黑场抬升 / 白场缩放 / 高光膝点仍沿用本档案的值。
+     * 默认 false，只影响显式开启的档案，旧档案输出不变。
+     */
+    val neutralCurve: Boolean = false,
     /** 黑场抬升：0..0.25。>0 时最黑的地方不再是纯黑，呈褪色灰黑（胶片扫描感）。 */
     val blackLift: Float = 0f,
     /** 白场缩放：0.85..1.0。<1 时高光被柔和压顶（shoulder rolloff），不会硬裁。 */
@@ -246,6 +261,9 @@ data class FilmProfile(
      *
      * 两种曲线之后都走高光硬裁（highlightKnee < 1 时）：超过 knee 的部分
      * 按 highlightSlope 继续走（CCD 的 0.86 / 1.9，高光说裁就裁）。
+     *
+     * neutralCurve = true 时改用中性曲线（见字段注释）：接近恒等的轻微 S 曲线，
+     * 黑场抬升与白场缩放沿用档案值，高光硬裁同样适用。
      */
     fun curveLuts(): Array<IntArray> {
         val luts = Array(3) { IntArray(256) }
@@ -256,7 +274,14 @@ data class FilmProfile(
             val lut = luts[ch]
             for (i in 0..255) {
                 val t = i / 255.0
-                var y = if (filmShoulder) {
+                var y = if (neutralCurve) {
+                    // 中性曲线（候选）：y = u + 0.15·u(1−u)(2u−1)，u 为黑场抬升后的输入。
+                    // 在 0、0.5、1 处与恒等一致（0.5 处修正量为 0），单调（导数 ≥ 1−0.15 > 0），
+                    // 暗部微压、高光微提；白场缩放与高光膝点随后与标准分支共用同一处理。
+                    val lifted = t + blackLift.toDouble() * (1.0 - t)
+                    val u = lifted.coerceIn(0.0, 1.0)
+                    (u + 0.15 * u * (1.0 - u) * (2.0 * u - 1.0)) * whiteScale.toDouble()
+                } else if (filmShoulder) {
                     filmCurveValue(t) * whiteScale.toDouble()
                 } else {
                     // 黑场抬升：越暗抬得越多
@@ -296,25 +321,5 @@ data class FilmProfile(
             v = knee + range * (1.0 - Math.exp(-k * (v - knee) / range)) / norm
         }
         return v
-    }
-
-    /** 把本档案的线性色调 + 曲线采样成一个 3D LUT（供导出 / 与 .cube 导入对称）。 */
-    fun toCubeLut(size: Int = 33): CubeLut {
-        val m = toneMatrix().array // 4x5 行主序：每行 [R, G, B, A, offset]
-        val curves = curveLuts()
-        return CubeLut.generate(size) { r, g, b ->
-            val r0 = r * 255f
-            val g0 = g * 255f
-            val b0 = b * 255f
-            // 手动做矩阵乘法（ColorMatrix 没有 applyTo 方法）
-            val r1 = m[0] * r0 + m[1] * g0 + m[2] * b0 + m[3] * 255f + m[4]
-            val g1 = m[5] * r0 + m[6] * g0 + m[7] * b0 + m[8] * 255f + m[9]
-            val b1 = m[10] * r0 + m[11] * g0 + m[12] * b0 + m[13] * 255f + m[14]
-            floatArrayOf(
-                curves[0][r1.roundToInt().coerceIn(0, 255)] / 255f,
-                curves[1][g1.roundToInt().coerceIn(0, 255)] / 255f,
-                curves[2][b1.roundToInt().coerceIn(0, 255)] / 255f,
-            )
-        }
     }
 }

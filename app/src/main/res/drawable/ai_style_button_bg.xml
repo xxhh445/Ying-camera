@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.72.0 AI 风格按钮未选中态：控件底色 film_control_bg，12dp 圆角（M 档）；
+     带一层淡白涟漪，点按有反馈。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/film_control_bg" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</ripple>

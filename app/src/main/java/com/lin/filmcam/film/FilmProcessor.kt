@@ -311,7 +311,7 @@ object FilmProcessor {
         val canvas = android.graphics.Canvas(out)
         val longSide = maxOf(out.width, out.height).toFloat()
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF5F1E8.toInt() // 暖白，和 UI 同色
+            color = 0xFFF2F2F2.toInt() // 暖白，和 film_text_primary 同色（v1.71.0 token 收敛）
             alpha = 230
             textSize = longSide / 60f
             typeface = android.graphics.Typeface.MONOSPACE
@@ -359,7 +359,14 @@ object FilmProcessor {
         val w = bmp.width
         val h = bmp.height
         val grain = profile.grainStrength
-        val grainCell = profile.grainCell.coerceAtLeast(1f)
+        // 1.18.0 管线级：颗粒 cell 按输出分辨率缩放。颗粒是胶片的物理属性，
+        // 相对尺寸应随画面走，不能是固定像素。基准 4096（管线长边上限，
+        // 1.9.1 cinegrain 调校时的尺寸）：4096 时 cell 不变；裁切焦段
+        // （35/50/85mm 长边更小）cell 跟着变小，颗粒相对尺寸不变，
+        // 不会在小图上显得更粗。预览（低分辨率）和成片（高分辨率）
+        // 从此天然用不同的有效颗粒尺寸——这就是豆包说的“两条管线”。
+        val resScale = maxOf(w, h) / 4096f
+        val grainCell = (profile.grainCell * resScale).coerceAtLeast(1f)
         val grainAmp = profile.grainAmp
         val grainChroma = profile.grainChroma
         val vignette = profile.vignetteStrength

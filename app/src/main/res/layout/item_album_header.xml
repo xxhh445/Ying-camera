@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.0 相册网格的日期分组头（今天 · 3 张 / 昨天 / 11月28日……）。
+     v1.37.0：字放大一点、更亮一点，和上面「共 N 张」那行对齐（16dp）。
+     v1.45.0：日期和数量分成两级文字、同一行、同一基线——日期 15sp
+     中等字重（主信息），数量 12sp 中灰（次级信息），中间一个空格隔开；
+     左缘靠 RecyclerView 的 16dp 内边距对齐（这里不再另加 paddingStart）；
+     组间距靠 paddingTop 20dp + 上一组照片的底距，标题到照片 8dp。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="12dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:id="@+id/album_header_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:textColor="@color/film_text_primary" />
+
+    <TextView
+        android:id="@+id/album_header_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:textColor="@color/film_text_secondary"
+        android:paddingStart="8dp" />
+</LinearLayout>

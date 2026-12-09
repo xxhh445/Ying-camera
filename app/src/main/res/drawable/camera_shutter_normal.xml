@@ -1,16 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-
-    <stroke
-        android:color="@android:color/white"
-        android:width="6dp"/>
-
-    <solid
-        android:color="@color/system_neutral1_100"/>
-
-    <size
-        android:width="84dp"
-        android:height="84dp"/>
-</shape>
+<!-- v1.65.0 DAZZ 风格快门（常态）：银环 + 红心。矢量画，不用图片资源。
+     外 84dp 银环（上下渐变，金属感）→ 64dp 深灰细圈（2dp 分隔）→
+     60dp 红心（径向渐变，中心偏上提亮，釉面感）。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:angle="270"
+                android:endColor="#8C8C8C"
+                android:startColor="@color/film_text_primary"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#6E6E6E" />
+            <size
+                android:width="84dp"
+                android:height="84dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="10dp"
+        android:left="10dp"
+        android:right="10dp"
+        android:top="10dp">
+        <shape android:shape="oval">
+            <solid android:color="#1F1F1F" />
+            <size
+                android:width="64dp"
+                android:height="64dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="12dp"
+        android:left="12dp"
+        android:right="12dp"
+        android:top="12dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.42"
+                android:endColor="#DF1A0F"
+                android:gradientRadius="30dp"
+                android:startColor="#FF5148"
+                android:type="radial" />
+            <size
+                android:width="60dp"
+                android:height="60dp" />
+        </shape>
+    </item>
+</layer-list>

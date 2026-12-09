@@ -1,16 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-
-    <stroke
-        android:color="@android:color/white"
-        android:width="6dp"/>
-
-    <solid
-        android:color="@color/system_accent1_100"/>
-
-    <size
-        android:width="84dp"
-        android:height="84dp"/>
-</shape>
+<!-- v1.65.0 DAZZ 风格快门（按下态）：和常态一样画，银环和红心都压暗一档。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:angle="270"
+                android:endColor="#767676"
+                android:startColor="#D5D5D5"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#5A5A5A" />
+            <size
+                android:width="84dp"
+                android:height="84dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="10dp"
+        android:left="10dp"
+        android:right="10dp"
+        android:top="10dp">
+        <shape android:shape="oval">
+            <solid android:color="#1F1F1F" />
+            <size
+                android:width="64dp"
+                android:height="64dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="12dp"
+        android:left="12dp"
+        android:right="12dp"
+        android:top="12dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.42"
+                android:endColor="#A81208"
+                android:gradientRadius="30dp"
+                android:startColor="#E03325"
+                android:type="radial" />
+            <size
+                android:width="60dp"
+                android:height="60dp" />
+        </shape>
+    </item>
+</layer-list>

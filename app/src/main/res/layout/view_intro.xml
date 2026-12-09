@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.65.0 开场动画：首次启动的品牌开场（约 2.2 秒），点一下跳过，只播一次。
+     三段：光圈 logo 张开 + slogan 淡入 → 调焦滑尺从 24 推到 85 → 红快门弹出来，界面淡入。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- logo + slogan：一组，偏上一点，给中间的齿孔条和快门留位置 -->
+    <LinearLayout
+        android:id="@+id/intro_logo_block"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:translationY="-120dp"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/intro_logo"
+            android:layout_width="168dp"
+            android:layout_height="168dp"
+            android:src="@drawable/ic_launcher_foreground"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:id="@+id/intro_slogan"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/intro_slogan"
+            android:textSize="17sp"
+            android:textColor="@color/film_text_primary"
+            android:letterSpacing="0.08" />
+    </LinearLayout>
+
+    <app.grapheneos.camera.ui.IntroFocusScaleView
+        android:id="@+id/intro_scale"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_gravity="center_vertical"
+        android:visibility="invisible" />
+
+    <ImageView
+        android:id="@+id/intro_shutter"
+        android:layout_width="84dp"
+        android:layout_height="84dp"
+        android:layout_gravity="center"
+        android:src="@drawable/camera_shutter"
+        android:visibility="invisible"
+        android:contentDescription="@null" />
+</FrameLayout>

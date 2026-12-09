@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.0 相册分享：只给系统分享临时读相册目录里那张照片的权限。 -->
+<paths>
+    <external-files-path name="album" path="Pictures/影/" />
+    <!-- v0.6.0 在线更新：下载的新版 APK 存 Download/，FileProvider 给安装器临时读。 -->
+    <external-files-path name="updates" path="Download/" />
+</paths>

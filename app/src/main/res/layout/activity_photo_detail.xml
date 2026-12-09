@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.36.0 相册详情页：ViewPager2 左右滑 + 信息行 + 导出/收藏/删除/分享。
+     v1.37.0 打磨：原来没有顶栏（返回全靠手势），加一栏返回 + 第几张/共几张；
+     操作行上面加一条细分割线，和照片区隔开；顶栏和相册页同款。
+     v1.38.0 相册 v2：操作行加第五个按钮「编辑」，五个字号统一 14sp。
+     v1.45.0 详情页视觉统一：操作改两层（编辑+导出 / 收藏+分享+删除），
+     信息行两行，安全区用 Insets。
+     v1.46.0 详情页再优化（按 1.45.0 实机截图逐项改）：
+     - 顶部留白实测：3:4 照片 FIT_CENTER 在高屏上的对称黑边（上下各约
+       127px），照片已在浏览区内居中，没有固定顶部占位可删；不裁切、
+       不拉伸，黑边是比例适配的正常结果（见 PhotoDetailActivity 注释）。
+     - 顶栏：计数放中间、相对整页居中（RelativeLayout centerInParent，
+       不受返回键宽度影响），13sp 等宽数字 + 次级灰；不新增右上角按钮。
+     - 信息区：左对齐两级——第一行 相机 · 焦段（14sp 加粗近白）+ 右侧
+       “有底片/无底片”小标签（中性深灰底 + 11sp 次级字）；第二行
+       日期 · 时间 · 尺寸（12sp 次级灰）。长名可按组换行，不重叠。
+       原画照片显示“原画”或真实风格名，不套相机名（见 updateDetailUi）。
+     - 主操作：编辑 + 导出改成两个等宽紧凑按钮（48dp 高、12dp 圆角、
+       复用 film_capsule_active_bg 深灰底 + 涟漪），图标 20dp + 短文字；
+       导出是橙字 + 橙图标，克制不铺大块橙。
+     - 次操作：收藏 + 分享 + 删除，图标 20dp 在上、文字 11sp 在下，
+       三项等分；收藏实心星 + 橙字表示已收藏。删除平时中性不红。
+     - 两条贯穿分隔线全去掉，靠间距和按钮底区分层级。
+     - 安全区仍只在顶栏 topMargin / 操作区 bottomMargin 各算一次，
+       不重复算手势留白。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/detail_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#000000">
+
+    <!-- 顶栏：返回（左）+ 计数（整页居中）。内容高 56dp，代码加状态栏 topMargin。 -->
+    <RelativeLayout
+        android:id="@+id/detail_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp">
+
+        <ImageView
+            android:id="@+id/detail_back"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:src="@drawable/back"
+            android:tint="@color/film_text_primary"
+            android:scaleType="center"
+            android:contentDescription="@string/album_title"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?actionBarItemBackground" />
+
+        <TextView
+            android:id="@+id/detail_counter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:textSize="13sp"
+            android:typeface="monospace"
+            android:textColor="@color/film_text_secondary" />
+    </RelativeLayout>
+
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/detail_pager"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- 信息区：左对齐两级，左右 16dp，上下各 10dp。
+         第一行：相机 · 焦段（14sp 加粗近白，可换行）+ 右侧底片小标签。
+         第二行：日期 · 时间 · 尺寸（12sp 次级灰）。 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/detail_info_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="@color/film_text_primary"
+                android:maxLines="2"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/detail_info_negative"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textSize="10sp"
+                android:textColor="@color/film_text_secondary"
+                android:background="@drawable/album_chip_bg"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/detail_info_sub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="12sp"
+            android:textColor="@color/film_text_secondary" />
+    </LinearLayout>
+
+    <!-- 操作区（代码加手势导航 bottomMargin，只算一次）：
+         主操作：编辑 + 导出，两个等宽按钮（48dp 高、8dp 圆角、间距 12dp）。
+         v1.61.0：48→44dp、圆角 12→8dp（film_action_button_bg），底板更轻。
+         v1.71.0 全局 UI 优化：主操作高改回 48dp，补触摸目标。
+         次操作：收藏 + 分享 + 删除，图标在上、文字在下，三项等分。 -->
+    <LinearLayout
+        android:id="@+id/detail_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/detail_edit"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/film_action_button_bg"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/edit"
+                    android:tint="@color/film_text_primary"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/album_edit"
+                    android:textSize="14sp"
+                    android:textColor="@color/film_text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detail_export"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/film_action_button_bg"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_album_exported"
+                    android:tint="@color/film_accent"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:id="@+id/detail_export_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/album_export"
+                    android:textSize="14sp"
+                    android:textColor="@color/film_accent" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/detail_favorite"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?actionBarItemBackground">
+
+                <ImageView
+                    android:id="@+id/detail_favorite_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_album_star_outline"
+                    android:tint="@color/film_text_primary"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:id="@+id/detail_favorite_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/album_favorite"
+                    android:textSize="11sp"
+                    android:textColor="@color/film_text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detail_share"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?actionBarItemBackground">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_album_share"
+                    android:tint="@color/film_text_primary"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/album_share"
+                    android:textSize="11sp"
+                    android:textColor="@color/film_text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detail_delete"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?actionBarItemBackground">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/delete"
+                    android:tint="@color/film_text_primary"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/album_delete"
+                    android:textSize="11sp"
+                    android:textColor="@color/film_text_primary" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

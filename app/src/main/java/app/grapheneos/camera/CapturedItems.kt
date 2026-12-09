@@ -16,9 +16,11 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.core.content.FileProvider
 import app.grapheneos.camera.CamConfig.SettingValues
 import app.grapheneos.camera.util.EphemeralSharedPrefs
 import app.grapheneos.camera.util.edit
+import java.io.File
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -117,9 +119,26 @@ class CapturedItem(
 // show, or null on success
 @StringRes
 internal fun shareCapturedItem(activity: Activity, item: CapturedItem): Int? {
+    // v1.36.0 相册：成片是相册目录里的 file:// Uri，直接分享会触发
+    // FileUriExposedException；先转成 FileProvider 的 content:// Uri 再分享。
+    // MediaStore / SAF 的 content:// Uri 照原样走。
+    val shareUri = if (item.uri.scheme == "file") {
+        try {
+            FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                File(item.uri.path!!),
+            )
+        } catch (e: Exception) {
+            Log.e(CapturedItems.TAG, "unable to get share uri for ${item.uiName()}", e)
+            return R.string.unable_to_share_media
+        }
+    } else {
+        item.uri
+    }
     val intent = Intent(Intent.ACTION_SEND).apply {
-        putExtra(Intent.EXTRA_STREAM, item.uri)
-        setDataAndType(item.uri, item.mimeType())
+        putExtra(Intent.EXTRA_STREAM, shareUri)
+        setDataAndType(shareUri, item.mimeType())
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 

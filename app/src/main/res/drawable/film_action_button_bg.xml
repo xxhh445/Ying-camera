@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.61.0 详情页主操作按钮底：和 film_capsule_active_bg 同一套语言，
+     但更轻一点——圆角 8dp（按钮是宽矩形，不用 12dp 大圆角），
+     底色 #292A2D + 淡白涟漪。只给详情页的编辑/导出用。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#292A2D"/>
+            <corners android:radius="8dp"/>
+        </shape>
+    </item>
+</ripple>

@@ -14,5 +14,7 @@
         android:width="50dp"
         android:height="20dp"/>
 
-    <corners android:radius="1000dp"/>
+    <!-- v1.71.0：圆角 1000→10dp——这张底高 20dp，10dp 正好是半高，
+         就是全圆角（pill）写法，1000dp 是同一意思的旧写法，统一掉。 -->
+    <corners android:radius="10dp"/>
 </shape>

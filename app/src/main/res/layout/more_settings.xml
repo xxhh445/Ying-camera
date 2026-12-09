@@ -36,7 +36,6 @@
             android:orientation="vertical">
 
             <LinearLayout
-                android:id="@+id/general_settings"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
@@ -62,7 +61,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/gyroscope_setting_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -78,7 +76,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/gyroscope_setting_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -88,12 +85,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/gyroscope_setting_description"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/gyroscope_setting_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -121,7 +117,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/camera_sounds_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -137,7 +132,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/camera_sounds_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -147,12 +141,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/camera_sounds_description"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/camera_sounds_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -170,7 +163,6 @@
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/photo_settings"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
@@ -198,7 +190,6 @@
                     android:visibility="gone">
 
                     <ImageView
-                        android:id="@+id/zsl_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -214,7 +205,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/zsl_setting_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -224,12 +214,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/zsl_setting_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/zsl_setting_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -257,7 +246,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/save_image_as_preview_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -273,7 +261,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/save_image_as_preview_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -283,12 +270,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/save_image_as_preview_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/save_as_image_preview_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -316,7 +302,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/photo_quality_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -332,7 +317,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/photo_quality_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -343,12 +327,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/photo_quality_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/image_quality_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -401,7 +384,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/highest_res_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -417,7 +399,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/highest_res_setting_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -427,12 +408,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/highest_res_setting_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/highest_res_setting_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -461,7 +441,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/remove_exif_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -477,7 +456,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/remove_exif_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -487,12 +465,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/remove_exif_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/remove_exif_subtitle"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -510,7 +487,6 @@
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/video_settings"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
@@ -536,7 +512,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/save_video_as_preview_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -552,7 +527,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/save_video_as_preview_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -562,12 +536,11 @@
                             android:textSize="16sp" />
 
                         <TextView
-                            android:id="@+id/save_video_as_preview_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:paddingStart="10dp"
                             android:text="@string/save_as_video_preview_desc"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             tools:ignore="RtlSymmetry" />
 
                     </LinearLayout>
@@ -611,7 +584,6 @@
                     android:paddingBottom="10dp">
 
                     <ImageView
-                        android:id="@+id/storage_location_icon"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:importantForAccessibility="no"
@@ -627,7 +599,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/storage_location_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -654,7 +625,7 @@
                                 android:inputType="textNoSuggestions"
                                 android:paddingStart="10dp"
                                 android:paddingEnd="0dp"
-                                android:textSize="14sp" />
+                                android:textSize="12sp" />
 
                             <Button
                                 android:id="@+id/refresh_storage_location"

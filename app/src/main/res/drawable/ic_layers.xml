@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.43.0 图层/叠加图标（Material layers，Apache 2.0）：叠加按钮的图标。
+     填充色由代码按按钮状态着色（叠加时琥珀橙，未叠加灰），这里只定形状。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="m12,16 7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="m11.99,18.54 -7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27z"/>
+</vector>

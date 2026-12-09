@@ -10,6 +10,10 @@ if (useKeystoreProperties) {
 
 plugins {
     alias(libs.plugins.android.application)
+    // v1.36.0 相册：Room 注解处理用 KSP。插件已在根 buildscript 的 classpath 上
+    // （libs.ksp.gradle.plugin），这里不带版本号申请，带版本号会报
+    // "already on the classpath with an unknown version"。
+    id("com.google.devtools.ksp")
 }
 
 java {
@@ -50,8 +54,8 @@ android {
         applicationId = "com.lin.filmcam"
         minSdk = 29
         targetSdk = 37
-        versionCode = 22
-        versionName = "1.15.1"
+        versionCode = 91
+        versionName = "1.72.2"
 
         // 1.6.0：只打包 arm64-v8a 的 native 库。ML Kit 人脸检测的 bundled 模型
         // 带了 4 套 ABI 的 .so，不裁会让 APK 从 28MB 胀到 65MB；现在主流手机
@@ -112,6 +116,17 @@ dependencies {
 
     // 人像提亮：ML Kit 人脸检测（bundled 模型，本地离线、免费）
     implementation(libs.mlkit.face.detection)
+
+    // AI 修图：端侧 LUTwithBGrid 模型（ONNX Runtime，CPU 推理；照片不出手机）
+    implementation(libs.onnxruntime.android)
+
+    // v1.36.0 相册：Room 数据库（Photo 实体 + DAO）
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
+    // v1.36.0 相册详情页：ViewPager2 左右滑
+    implementation(libs.androidx.viewpager2)
 
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.ext.junit.ktx)

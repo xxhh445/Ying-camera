@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.45.0 相册角标底：半透明深色小圆（16dp 的 ImageView 用）。
+     v1.71.0 全局 UI 优化：圆角 10→8dp（S 档；16dp 的视图上 8dp
+     正好是半高，仍是正圆）。星标 / 已导出图标都放在这个底上，
+     复杂照片背景上可读，不大面积遮照片。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="8dp" />
+    <solid android:color="#80000000" />
+</shape>
