@@ -1,18 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.65.0 DAZZ 风格快门（常态）：银环 + 红心。矢量画，不用图片资源。
-     外 84dp 银环（上下渐变，金属感）→ 64dp 深灰细圈（2dp 分隔）→
-     60dp 红心（径向渐变，中心偏上提亮，釉面感）。 -->
+<!-- 2026-12-12 截图点评：快门改色——原来银色渐变环 + 红心像录像键、还是全套
+     UI 里唯一的拟物；改成扁平白环 + 品牌橙内圆，和强调色统一。
+     外 84dp 白环 → 内 64dp 橙圆（四边内缩 10dp），尺寸和原来一致。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="#8C8C8C"
-                android:startColor="@color/film_text_primary"
-                android:type="linear" />
-            <stroke
-                android:width="1dp"
-                android:color="#6E6E6E" />
+            <solid android:color="@color/film_text_primary" />
             <size
                 android:width="84dp"
                 android:height="84dp" />
@@ -24,28 +17,10 @@
         android:right="10dp"
         android:top="10dp">
         <shape android:shape="oval">
-            <solid android:color="#1F1F1F" />
+            <solid android:color="@color/film_accent" />
             <size
                 android:width="64dp"
                 android:height="64dp" />
-        </shape>
-    </item>
-    <item
-        android:bottom="12dp"
-        android:left="12dp"
-        android:right="12dp"
-        android:top="12dp">
-        <shape android:shape="oval">
-            <gradient
-                android:centerX="0.5"
-                android:centerY="0.42"
-                android:endColor="#DF1A0F"
-                android:gradientRadius="30dp"
-                android:startColor="#FF5148"
-                android:type="radial" />
-            <size
-                android:width="60dp"
-                android:height="60dp" />
         </shape>
     </item>
 </layer-list>

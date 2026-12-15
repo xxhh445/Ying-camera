@@ -144,17 +144,6 @@ class PalettePadView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1f * resources.displayMetrics.density
     }
-    // 方向提示：8sp 白字 + 淡黑影（亮盘暗盘都看得清），画在盘边空隙里。
-    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(150, 255, 255, 255)
-        textSize = 8f * resources.displayMetrics.density
-        textAlign = Paint.Align.CENTER
-        setShadowLayer(
-            2f * resources.displayMetrics.density, 0f, 0f,
-            Color.argb(120, 0, 0, 0),
-        )
-    }
-
     // ---- 磁铁动画 ----
     // 吸力：拖着时 1.0，静置时 0.55；每帧往目标靠一点（lerp），
     // 靠不到位就继续下一帧，形成平滑的吸合/回落。
@@ -245,14 +234,7 @@ class PalettePadView @JvmOverloads constructor(
                 }
             }
         }
-        // v1.44.0 方向提示：上明亮 / 下深沉 / 左淡雅 / 右浓郁——
-        // 小字画在点阵和盘边的空隙里（点阵在 1/8…7/8，提示在 1/12 处），
-        // 不挡操作区，拖动时也不消失。低干扰，读一眼就知道两个轴的意思。
-        // v1.61.0：提示从 1/16 移到 1/12，离盘边更远一点，不贴边、不裁切。
-        drawCenteredText(canvas, "明亮", width / 2f, height / 12f)
-        drawCenteredText(canvas, "深沉", width / 2f, height * 11f / 12f)
-        drawCenteredText(canvas, "淡雅", width / 12f, height / 2f)
-        drawCenteredText(canvas, "浓郁", width * 11f / 12f, height / 2f)
+        // 2026-12-09：方向提示四个字（明亮/深沉/淡雅/浓郁）去掉了（lin 截图反馈）。
         // v1.44.0 默认值标记：当前风格默认值位置的空心小圆。
         // 白点压到默认值上时正好盖住它（白点在 clip 外画，标记在 clip 内画，
         // 同一个位置，白点更大所以盖得住）。
@@ -307,13 +289,6 @@ class PalettePadView @JvmOverloads constructor(
         tone = newTone
         color = newColor
         onPaletteChanged?.invoke(newTone, newColor)
-    }
-
-    /** 方向提示字：按中心点 (cx, cy) 居中画（用 fontMetrics 算基线）。 */
-    private fun drawCenteredText(canvas: Canvas, text: String, cx: Float, cy: Float) {
-        val fm = hintPaint.fontMetrics
-        val baseline = cy - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, cx, baseline, hintPaint)
     }
 
     /**

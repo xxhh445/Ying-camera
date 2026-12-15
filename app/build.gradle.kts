@@ -54,8 +54,8 @@ android {
         applicationId = "com.lin.filmcam"
         minSdk = 29
         targetSdk = 37
-        versionCode = 91
-        versionName = "1.72.2"
+        versionCode = 101
+        versionName = "1.74.8"
 
         // 1.6.0：只打包 arm64-v8a 的 native 库。ML Kit 人脸检测的 bundled 模型
         // 带了 4 套 ABI 的 .so，不裁会让 APK 从 28MB 胀到 65MB；现在主流手机
@@ -75,12 +75,12 @@ android {
             if (useKeystoreProperties) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            resValue("string", "app_name", "影")
+            resValue("string", "app_name", "Y cam")
         }
 
         getByName("debug") {
             // v1 fork: no ".dev" suffix — the debug APK is the product itself.
-            resValue("string", "app_name", "影")
+            resValue("string", "app_name", "Y cam")
             // isDebuggable = false
         }
 
@@ -117,8 +117,6 @@ dependencies {
     // 人像提亮：ML Kit 人脸检测（bundled 模型，本地离线、免费）
     implementation(libs.mlkit.face.detection)
 
-    // AI 修图：端侧 LUTwithBGrid 模型（ONNX Runtime，CPU 推理；照片不出手机）
-    implementation(libs.onnxruntime.android)
 
     // v1.36.0 相册：Room 数据库（Photo 实体 + DAO）
     implementation(libs.androidx.room.runtime)

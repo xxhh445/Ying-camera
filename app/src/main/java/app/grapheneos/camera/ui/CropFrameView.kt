@@ -73,6 +73,20 @@ class CropFrameView @JvmOverloads constructor(
             }
         }
 
+    /**
+     * 网格遮罩区（2026-12-12 第二轮点评）：药丸和焦段条在本视图坐标系
+     * 里的矩形。网格线本来就画在控件层下面，但控件底衬是半透明的，
+     * 线透出来穿过药丸/焦段条看着脏——画网格时把这两块 clip 掉，
+     * 线到控件边缘就断。MainActivity 按布局位置算好传进来。
+     */
+    var gridExclusions: List<RectF> = emptyList()
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private var cropAnimator: ValueAnimator? = null
 
     /** v1.13：取景框圆角半径（和 PreviewView 的裁剪同值，见 dimens）。 */
@@ -145,10 +159,11 @@ class CropFrameView @JvmOverloads constructor(
         setShadowLayer(4f, 0f, 1f, Color.BLACK)
     }
 
-    // 九宫格线：白 1dp，alpha 80——比外框细、比外框淡，形成层级
-    // （v1.50.0 从 110 降到 80；旧 CustomGrid 用 alpha 20，淡到看不见）。
+    // 九宫格线：白 1dp，alpha 64（25%）——比外框细、比外框淡，形成层级
+    // （v1.50.0 从 110 降到 80；2026-12-12 截图点评再降到 64，
+    // 线不再抢画面、也不透过药丸/焦段条的底衬显眼）。
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(80, 255, 255, 255)
+        color = Color.argb(64, 255, 255, 255)
         style = Paint.Style.STROKE
         strokeWidth = 1f * resources.displayMetrics.density
     }
@@ -160,16 +175,28 @@ class CropFrameView @JvmOverloads constructor(
     // 把矩形内收半个线宽再画，线外沿正好贴合真实裁切边界。
     private val frameLineRect = RectF()
 
-    /** 在 rect 里画三宫格（两竖两横，三等分）。 */
+    /** 在 rect 里画三宫格（两竖两横，三等分），药丸/焦段条区域遮掉不画。 */
     private fun drawGrid(canvas: Canvas, rect: RectF) {
         val x1 = rect.left + rect.width() / 3f
         val x2 = rect.left + rect.width() * 2f / 3f
         val y1 = rect.top + rect.height() / 3f
         val y2 = rect.top + rect.height() * 2f / 3f
+        if (gridExclusions.isEmpty()) {
+            canvas.drawLine(x1, rect.top, x1, rect.bottom, gridPaint)
+            canvas.drawLine(x2, rect.top, x2, rect.bottom, gridPaint)
+            canvas.drawLine(rect.left, y1, rect.right, y1, gridPaint)
+            canvas.drawLine(rect.left, y2, rect.right, y2, gridPaint)
+            return
+        }
+        canvas.save()
+        for (exclusion in gridExclusions) {
+            canvas.clipOutRect(exclusion)
+        }
         canvas.drawLine(x1, rect.top, x1, rect.bottom, gridPaint)
         canvas.drawLine(x2, rect.top, x2, rect.bottom, gridPaint)
         canvas.drawLine(rect.left, y1, rect.right, y1, gridPaint)
         canvas.drawLine(rect.left, y2, rect.right, y2, gridPaint)
+        canvas.restore()
     }
 
     override fun onDraw(canvas: Canvas) {

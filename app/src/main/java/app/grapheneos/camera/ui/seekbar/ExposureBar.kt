@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * 点取景器对焦时出现（MainActivity 点对焦里调 showPanel），
  * 2 秒没人动就自己淡出。
  *
- * v1.44.0：和相机模式曝光入口统一成同一状态——不再读硬件曝光补偿
+ * v1.44.0：和胶片模式曝光入口统一成同一状态——不再读硬件曝光补偿
  * （CameraX 的 setExposureCompensationIndex），改成读/写
  * filmController.exposureEv（后期曝光，-2..+2 EV，1/3 步进，和
  * 参数行曝光滑杆同一套值）。范围固定 0..12（progress 6 = 0 EV）。

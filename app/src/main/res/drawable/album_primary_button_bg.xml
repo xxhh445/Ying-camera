@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-12-12 截图点评：详情页主按钮（保存到相册）——品牌橙实心 + 深色字，
+     和次级的描边「编辑」拉开主次。圆角 8dp 与原按钮一致。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33000000">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/film_accent" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+</ripple>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-12-12 截图点评：胶片模式参数行改等宽 chip——未选中 chip 给一层
+     中性深灰底 #191A1D（和叠加/镜头按钮同底），四颗 chip 边界清楚；
+     选中仍用 film_capsule_active_bg（#292A2D + 橙字）。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#191A1D" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</ripple>

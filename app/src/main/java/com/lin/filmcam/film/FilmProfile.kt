@@ -63,11 +63,18 @@ data class FilmProfile(
      */
     val hidden: Boolean = false,
     /**
+     * 2026-12-13 三段模式：true = 「相机」组（SX70/BIGSHOT/GRF/GOLD
+     * 四台相机滤镜），false = 「胶片」组（10 卷胶片）。拍摄页主条、
+     * 左右滑动、收藏/最近展示都按组过滤；相册编辑和原画叠加仍是全组。
+     */
+    val isDevice: Boolean = false,
+    /**
      * 内置 3D LUT（assets 里的 .cube 文件，如 "luts/dfuns.cube"，null = 不用 LUT）。
      * 有 LUT 时，颜色/影调完全由 LUT 定（t3mujinpack 的真实胶卷 Lab 曲线烤出来的），
      * 管线会跳过档案的线性色调矩阵（wbGains/饱和/色温/对比/亮度）和逐通道曲线，
      * 只保留用户调的色温/曝光（在 LUT 之前）和颗粒/暗角/光晕/漏光（在 LUT 之后）。
-     * 没有 LUT 的档案（CCD R、GRD R、Inst C、LEICA、HASSELBLAD）走原来的参数化管线。
+     * 没有 LUT 的档案走原来的参数化管线（2026-12-11：留下的 21 卷都有 LUT，
+     *  参数化管线只作回落）。
      */
     val lutAsset: String? = null,
 
@@ -169,6 +176,26 @@ data class FilmProfile(
     // ---- 6. 漏光 ----
     /** 漏光强度：0..1，0 = 关闭。每张照片按种子随机生成不同位置的光斑。 */
     val lightLeakStrength: Float = 0f,
+
+    // ---- 7. 相机滤镜特性（2026-12-13，四台相机 SX70/BIGSHOT/GRF/GOLD） ----
+    /**
+     * 柔光强度：0..1，0 = 关闭。高光（亮度 > 0.55 部分）模糊后 SCREEN
+     * 叠回，中性色（不像光晕偏暖）。参数来自离线对照渲染
+     * （~/workspace/camera-filters-show/params.json 的 glow）。
+     */
+    val glowStrength: Float = 0f,
+    /**
+     * 默认相框 id（FrameRenderer 的 polaroid/peelapart 等，null = 无默认）。
+     * 拍照时写进配方；用户在相册编辑里可改，改完以配方为准。
+     */
+    val defaultFrameId: String? = null,
+    // 日期戳 2026-12-13 改为设置里的全局开关（FilmController.dateStampEnabled），
+    // 不再有单台相机默认开的字段。
+    /**
+     * 默认闪光（GOLD 一次性）：选中这台时闪光灯默认开，切走恢复
+     * 选中前的状态（见 MainActivity.applyCameraFlashDefault）。
+     */
+    val defaultFlash: Boolean = false,
 
     // ---- 实时预览近似（取景器上用，轻量） ----
     /** 预览色罩颜色（ARGB）。 */

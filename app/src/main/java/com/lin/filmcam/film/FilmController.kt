@@ -14,17 +14,20 @@ import java.util.UUID
  * 状态存在 SharedPreferences 里，重启 App 也不丢。
  */
 /**
- * 拍摄模式（三态，v1.69.0 AI 模式）：
- * - CAMERA：胶片模式（选一台相机拍，带影调）；
+ * 拍摄模式（三态，2026-12-13 lin 定：胶片和相机拆开）：
  * - ORIGINAL：原画模式（不上任何胶片影调，所见即所得）；
- * - AI：AI 模式（拍法和相机模式一样——选相机、带影调；拍完自动跑 AI 修图）。
+ * - FILM：胶片模式（10 卷胶片里选一卷拍）；
+ * - DEVICE：相机模式（SX70/BIGSHOT/GRF/GOLD 四台相机里选一台拍）。
+ * 旧两态的 CAMERA 就是现在的 FILM（持久化迁移见 mode 初始化）；
+ * 枚举里不再用 CAMERA 这个名字，避免和「相机模式」语义打架。
  * 只有原画模式有专属行为（调色盘、参数行隐藏、左右滑换盘风格、
- * 人像 toast 不弹、自动模式关）；AI 模式在这些地方都和相机模式一致。
+ * 人像 toast 不弹、自动模式关）；FILM/DEVICE 共用胶片管线，
+ * 区别只在选择器分组和相机默认行为（闪光/日期戳/相纸框）。
  */
 enum class FilmMode {
-    CAMERA,
     ORIGINAL,
-    AI,
+    FILM,
+    DEVICE,
 }
 
 class FilmController(context: Context) {
@@ -32,12 +35,30 @@ class FilmController(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 当前胶片机。v1.57.0：存着的那台如果被隐藏了，回落到 FXN R（通用机），
-     *  避免选择器里找不到当前选中的那张卡。 */
-    var current: FilmProfile =
-        FilmLooks.byId(prefs.getString(KEY_LOOK, null))
-            .takeIf { !it.hidden } ?: FilmLooks.FXN_R
+    /**
+     * 当前档案（胶片模式=当前卷，相机模式=当前台，原画模式保留上次的）。
+     * 2026-12-13 三段模式：胶片/相机各记一份上次选中（KEY_LOOK_FILM /
+     * KEY_LOOK_DEVICE），切模式时 current 跟着换到该组上次那张；
+     * 旧的单份 KEY_LOOK 迁移时按档案所属组种进对应 key。
+     * 存着的那张被隐藏或串组时回落该组默认（胶片 PORTRA400 / 相机 SX70），
+     * 避免选择器里找不到当前选中的那张卡。
+     */
+    var current: FilmProfile = loadGroupCurrent(savedModeIsDevice())
         private set
+
+    /** 冷启动时存的模式是不是相机模式（mode 属性在下面才初始化，这里先读原始值）。 */
+    private fun savedModeIsDevice(): Boolean =
+        prefs.getString(KEY_FILM_MODE, null) == FilmMode.DEVICE.name
+
+    /** 读某组上次选中的档案（没有/被隐藏/串组 = 该组默认）。 */
+    private fun loadGroupCurrent(isDevice: Boolean): FilmProfile {
+        val groupKey = if (isDevice) KEY_LOOK_DEVICE else KEY_LOOK_FILM
+        val savedId = prefs.getString(groupKey, null)
+            ?: prefs.getString(KEY_LOOK, null)
+        val profile = FilmLooks.byId(savedId)
+        return if (!profile.hidden && profile.isDevice == isDevice) profile
+        else if (isDevice) FilmLooks.SX70 else FilmLooks.PORTRA400
+    }
 
     /**
      * 色温：null = 自动（不额外加色温偏移，用相机自带白平衡）；
@@ -47,13 +68,22 @@ class FilmController(context: Context) {
         prefs.getInt(KEY_TEMP_KELVIN, TEMP_AUTO).takeIf { it != TEMP_AUTO }
         private set
 
+    // 相机名水印 2026-12-13 已按 lin 要求整体移除（渲染+设置开关），
+    // 旧 prefs 里的 watermark 值不再读，留着无害。日期戳保留。
+
     /**
-     * 相机名水印：开 = 成片右下角打上当前胶片机的名字（代号 · 影调，
-     * 如“FXN R · 富士暖调”），方便测试期把照片发回来反馈、一眼认出是哪台拍的。
-     * 默认开（测试期需要）。
+     * 日期戳（2026-12-13 lin 定，覆盖同日早先的 GRF/GOLD 临时默认逻辑）：
+     * 设置里的单一全局开关，默认关。开 = 原画/胶片/相机所有模式拍的
+     * 成片右下角都印橙色日期；关 = 都不印。相册重套/导出按开关
+     * 当前状态、拍摄日期印。持久化 key "date_stamp" 不变。
      */
-    var watermarkEnabled: Boolean = prefs.getBoolean(KEY_WATERMARK, true)
+    var dateStampEnabled: Boolean = prefs.getBoolean(KEY_DATE_STAMP, false)
         private set
+
+    fun setDateStamp(enabled: Boolean) {
+        dateStampEnabled = enabled
+        prefs.edit().putBoolean(KEY_DATE_STAMP, enabled).apply()
+    }
 
     /**
      * 人像提亮：开 = 拍完检测到人脸时，只提亮脸部（暗部多提、亮部不提，
@@ -101,38 +131,36 @@ class FilmController(context: Context) {
         private set
 
     /**
-     * 拍摄模式（v1.69.0：原画布尔值改成三态）。
-     * 存新 key "film_mode"（名字）；启动时从旧 KEY_ORIGINAL_MODE 迁移一次
-     * （true → ORIGINAL，false → CAMERA），迁移完就写新 key，旧 key 不再读。
-     * 当前选中的胶片机保留着，切模式时还在。
+     * 拍摄模式（v1.69.0 两态；2026-12-13 扩三态 原画/胶片/相机）。
+     * 存 key "film_mode"（枚举名）；迁移规则：
+     * - 旧两态存的 "CAMERA"（当时的胶片模式）→ FILM；
+     * - 更早的 KEY_ORIGINAL_MODE 布尔 true → ORIGINAL，false → FILM；
+     * - 未知值（存过 AI 等）→ FILM。
+     * 迁移后写回新名字，下次冷启动直接读三态。
      */
     var mode: FilmMode = run {
         val saved = prefs.getString(KEY_FILM_MODE, null)
-        if (saved != null) {
-            runCatching { FilmMode.valueOf(saved) }.getOrDefault(FilmMode.CAMERA)
-        } else {
-            val migrated =
-                if (prefs.getBoolean(KEY_ORIGINAL_MODE, false)) FilmMode.ORIGINAL
-                else FilmMode.CAMERA
-            prefs.edit().putString(KEY_FILM_MODE, migrated.name).apply()
-            migrated
+        val resolved = when (saved) {
+            FilmMode.ORIGINAL.name -> FilmMode.ORIGINAL
+            FilmMode.FILM.name, "CAMERA" -> FilmMode.FILM
+            FilmMode.DEVICE.name -> FilmMode.DEVICE
+            null -> if (prefs.getBoolean(KEY_ORIGINAL_MODE, false)) {
+                FilmMode.ORIGINAL
+            } else {
+                FilmMode.FILM
+            }
+            else -> FilmMode.FILM
         }
+        if (saved != resolved.name) {
+            prefs.edit().putString(KEY_FILM_MODE, resolved.name).apply()
+        }
+        resolved
     }
         private set
 
     /**
-     * AI 修图风格（v1.72.0）：存在 film_prefs，重启后仍有效。
-     * 自然 = 内置模型；暖调/冷调/鲜艳 = 首次选用时下载的风格模型。
-     */
-    var aiStyle: AiStyle = AiStyle.byId(prefs.getString(KEY_AI_STYLE, null))
-        set(value) {
-            field = value
-            prefs.edit().putString(KEY_AI_STYLE, value.id).apply()
-        }
-
-    /**
      * 调色盘（v1.20.0，复刻 iOS 摄影风格第二代的二维盘）：色调 −100…+100、
-     * 色彩 −100…+100、强度 0…100。只在原画模式用（相机模式有胶片影调，
+     * 色彩 −100…+100、强度 0…100。只在原画模式用（胶片模式有胶片影调，
      * 不上盘）。强度默认 100（备好，拖盘即见效）；强度 0 = 盘不起作用。
      */
     var paletteTone: Float = prefs.getFloat(KEY_PALETTE_TONE, Palette.DEFAULT_TONE)
@@ -156,7 +184,7 @@ class FilmController(context: Context) {
     /**
      * 叠加模式（v1.32.0）：在原画模式里叠一台相机的胶片影调，再套调色盘。
      * 存叠加的相机 id；null = 不叠加（纯原画）。
-     * 只有在调色盘界面点了「叠加」按钮、选了一台相机后才有值；相机模式
+     * 只有在调色盘界面点了「叠加」按钮、选了一台相机后才有值；胶片模式
      * 和原画模式平时各自独立，不会因为这个串味。
      */
     var overlayCameraId: String? = prefs.getString(KEY_OVERLAY_CAMERA, null)
@@ -174,6 +202,36 @@ class FilmController(context: Context) {
         } else {
             prefs.edit().putString(KEY_OVERLAY_CAMERA, id).apply()
         }
+    }
+
+    /**
+     * 镜头滤镜（2026-12-11）：只在原画模式用，叠在任何画面上。一次只开
+     * 一个镜头，选新的替换旧的。存镜头 id + 档位 id；null = 关（默认关）。
+     * 首次点某个镜头时调用方给它的默认档位（见 LensDef.defaultLevelId）。
+     */
+    var lensId: String? = prefs.getString(KEY_LENS_ID, null)
+        private set
+
+    var lensLevelId: String? = prefs.getString(KEY_LENS_LEVEL, null)
+        private set
+
+    /** 当前选中的镜头（已解析；null = 关 / id 对不上）。 */
+    val activeLens: LensSelection?
+        get() = Lenses.selection(lensId, lensLevelId)
+
+    /** 设置镜头（lensId 为 null = 关掉，档位一起清）。 */
+    fun setLens(id: String?, levelId: String?) {
+        lensId = id
+        lensLevelId = if (id == null) null else levelId
+        val edit = prefs.edit()
+        if (id == null) {
+            edit.remove(KEY_LENS_ID).remove(KEY_LENS_LEVEL)
+        } else {
+            edit.putString(KEY_LENS_ID, id)
+            if (levelId != null) edit.putString(KEY_LENS_LEVEL, levelId)
+            else edit.remove(KEY_LENS_LEVEL)
+        }
+        edit.apply()
     }
 
     /**
@@ -311,20 +369,59 @@ class FilmController(context: Context) {
     fun select(profile: FilmProfile): Boolean {
         if (profile.id == current.id) return false
         current = profile
-        prefs.edit().putString(KEY_LOOK, profile.id).apply()
+        // 三段模式：按组记上次选中；旧单份 KEY_LOOK 一并写，降级旧版也能读。
+        prefs.edit()
+            .putString(if (profile.isDevice) KEY_LOOK_DEVICE else KEY_LOOK_FILM, profile.id)
+            .putString(KEY_LOOK, profile.id)
+            .apply()
+        recordRecent(profile.id)
         return true
+    }
+
+    /**
+     * 2026-12-11 最近使用 + 收藏（第 8 项）。
+     * 最近使用按时间排（最新在前），最多 5 卷；收藏记一个 id 集合。
+     * 都以逗号隔开的字符串存在 prefs 里，读出来先过滤掉已删的卷。
+     * 记最近使用的唯一入口是 select()：启动恢复直接赋 current、不走
+     * select()，所以不会污染；叠加挑相机走 setOverlayCamera，也不走这里。
+     */
+    val recentLookIds: List<String>
+        get() = readIdList(prefs.getString(KEY_RECENT_LOOKS, null))
+
+    val favoriteLookIds: Set<String>
+        get() = readIdList(prefs.getString(KEY_FAVORITE_LOOKS, null)).toSet()
+
+    fun isFavorite(id: String): Boolean = id in favoriteLookIds
+
+    /** 长按卡片切换收藏，返回切换后的状态（true = 已收藏）。 */
+    fun toggleFavorite(id: String): Boolean {
+        val favs = favoriteLookIds.toMutableSet()
+        val nowFav = if (id in favs) {
+            favs.remove(id)
+            false
+        } else {
+            favs.add(id)
+            true
+        }
+        prefs.edit().putString(KEY_FAVORITE_LOOKS, favs.joinToString(",")).apply()
+        return nowFav
+    }
+
+    private fun readIdList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val valid = FilmLooks.VISIBLE.map { it.id }.toSet()
+        return raw.split(",").map { it.trim() }.filter { it in valid }.distinct()
+    }
+
+    private fun recordRecent(id: String) {
+        val list = (listOf(id) + recentLookIds).distinct().take(MAX_RECENT_LOOKS)
+        prefs.edit().putString(KEY_RECENT_LOOKS, list.joinToString(",")).apply()
     }
 
     /** 设置是否保留原始照片。 */
     fun setKeepOriginal(enabled: Boolean) {
         keepOriginal = enabled
         prefs.edit().putBoolean(KEY_KEEP_ORIGINAL, enabled).apply()
-    }
-
-    /** 设置相机名水印：开 = 成片右下角打相机名。 */
-    fun setWatermark(enabled: Boolean) {
-        watermarkEnabled = enabled
-        prefs.edit().putBoolean(KEY_WATERMARK, enabled).apply()
     }
 
     /** 设置人像提亮。 */
@@ -364,12 +461,18 @@ class FilmController(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_MODE, enabled).apply()
     }
 
-    /** 拍摄模式开关（v1.69.0：原画布尔值改成三态）。进原画/AI 时自动模式自动关
-     * （这两个模式都不上胶片，自动选机没有意义）。 */
+    /** 拍摄模式开关（三态：原画/胶片/相机）。
+     * 进原画时自动模式自动关（原画不上胶片，自动选机没有意义）。
+     * 进胶片/相机时 current 换到该组上次选中的那张（先选流程里
+     * 预览藏着，选完才出画面；参数行 chip 和选择器高亮先对齐）。 */
     fun setFilmMode(newMode: FilmMode) {
         mode = newMode
         prefs.edit().putString(KEY_FILM_MODE, newMode.name).apply()
-        if (newMode == FilmMode.ORIGINAL || newMode == FilmMode.AI) setAutoModeEnabled(false)
+        if (newMode == FilmMode.ORIGINAL) {
+            setAutoModeEnabled(false)
+        } else {
+            current = loadGroupCurrent(newMode == FilmMode.DEVICE)
+            }
     }
 
     /** 调色盘：色调 −100…+100（纵轴，往上更亮）。 */
@@ -446,10 +549,12 @@ class FilmController(context: Context) {
     companion object {
         private const val PREFS_NAME = "film_prefs"
         private const val KEY_LOOK = "selected_look"
+        private const val KEY_LOOK_FILM = "selected_look_film"
+        private const val KEY_LOOK_DEVICE = "selected_look_device"
         private const val KEY_HINT_SHOWN = "hint_shown"
         private const val KEY_TEMP_KELVIN = "temp_kelvin"
         private const val KEY_KEEP_ORIGINAL = "keep_original"
-        private const val KEY_WATERMARK = "watermark"
+                private const val KEY_DATE_STAMP = "date_stamp"
         private const val KEY_FACE_BRIGHTEN = "face_brighten"
         private const val KEY_CROP_FRAME = "crop_frame"
         private const val KEY_FACE_BOX = "face_box"
@@ -462,15 +567,21 @@ class FilmController(context: Context) {
         private const val KEY_PALETTE_INTENSITY = "palette_intensity"
         private const val KEY_PALETTE_STYLE = "palette_style"
         private const val KEY_OVERLAY_CAMERA = "overlay_camera"
+        private const val KEY_LENS_ID = "lens_id"
+        private const val KEY_LENS_LEVEL = "lens_level"
         private const val KEY_MEDIA_PERMISSION_ASKED = "media_permission_asked"
         private const val KEY_FOCAL_LENGTH_MM = "focal_length_mm"
-        private const val KEY_AI_STYLE = "ai_style"
         private const val KEY_INTRO_SHOWN = "intro_shown"
         private const val KEY_DISMISSED_UPDATE = "dismissed_update_code"
         private const val KEY_PENDING_UPDATE_ID = "pending_update_download_id"
         private const val KEY_PENDING_UPDATE_JSON = "pending_update_json"
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_SEEN_NOTICES = "seen_notice_ids"
+        /** 2026-12-11 最近使用（逗号隔开的 id，最新在前）+ 收藏（逗号隔开的 id 集合）。 */
+        private const val KEY_RECENT_LOOKS = "recent_looks"
+        private const val KEY_FAVORITE_LOOKS = "favorite_looks"
+        /** 最近使用最多记几张（胶片/相机共用一份，展示按组过滤，记多点防互挤）。 */
+        private const val MAX_RECENT_LOOKS = 10
         /** 色温存 -1 表示「自动」。 */
         private const val TEMP_AUTO = -1
         /** 读持久化的焦段（mm）。不依赖 FilmController 实例，相机首次绑定时也能用。 */

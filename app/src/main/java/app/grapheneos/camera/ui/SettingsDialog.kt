@@ -76,7 +76,7 @@ class SettingsDialog(val mActivity: MainActivity, themedContext: Context) :
     private lateinit var cropFrameSwitch: MaterialSwitch
     private lateinit var faceBoxSwitch: MaterialSwitch
     private lateinit var keepOriginalSwitch: MaterialSwitch
-    private lateinit var watermarkSwitch: MaterialSwitch
+    private lateinit var dateStampSwitch: MaterialSwitch
     private lateinit var faceBrightenSwitch: MaterialSwitch
 
     var mScrollView: ScrollView
@@ -229,16 +229,15 @@ class SettingsDialog(val mActivity: MainActivity, themedContext: Context) :
             updatePanelRegion()
         }
 
-        // ---- 水印：开关，开 = 成片右下角打当前胶片机名字（代号 · 影调）。
-        // 测试期默认开，方便把照片发回来反馈、一眼认出是哪台拍的。 ----
-        watermarkSwitch = binding.filmWatermarkSwitch
-        watermarkSwitch.isChecked = mActivity.filmController.watermarkEnabled
-        watermarkSwitch.setOnCheckedChangeListener { _, isChecked ->
-            mActivity.filmController.setWatermark(isChecked)
+        // ---- 日期戳：全局开关（2026-12-13），开则所有模式都印。 ----
+        dateStampSwitch = binding.filmDateStampSwitch
+        dateStampSwitch.isChecked = mActivity.filmController.dateStampEnabled
+        dateStampSwitch.setOnCheckedChangeListener { _, isChecked ->
+            mActivity.filmController.setDateStamp(isChecked)
         }
-        binding.filmWatermarkSwitchContainer.setOnTouchListener { _, event ->
+        binding.filmDateStampSwitchContainer.setOnTouchListener { _, event ->
             event.setLocation(0f, 0f)
-            watermarkSwitch.dispatchTouchEvent(event)
+            dateStampSwitch.dispatchTouchEvent(event)
             true
         }
 

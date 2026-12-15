@@ -15,7 +15,7 @@ import androidx.camera.view.PreviewView
  * RenderEffect 能作用到它身上；API 31/32 的 PreviewView 是 SurfaceView
  * 时效果可能挂不上（回落：预览不变，成片仍有盘的效果）。
  *
- * 原画模式才用；相机模式有 LUT shader（LutPreviewEffect），不上盘。
+ * 原画模式才用；胶片模式有 LUT shader（LutPreviewEffect），不上盘。
  */
 object PalettePreviewEffect {
 

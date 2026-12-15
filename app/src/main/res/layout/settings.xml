@@ -15,7 +15,7 @@
      - 分组：取景辅助（辅助线、构图框）/ 成片处理（人像保护、水印）/
        保存（保存位置信息、保留底片），组标题是低权重小字，不另套卡片。
      - 行高：单行 44dp 起，带副说明的行自动长高；标签 15sp 近白、副说明 12sp 次级灰。
-     - “保留原始照片”改名“保留底片”，副说明写明仅相机模式保存、相册里可重新换相机、
+     - “保留原始照片”改名“保留底片”，副说明写明仅胶片模式保存、相册里可重新换相机、
        占用更多空间（原画模式不存底片，不暗示全部照片都能重调）。 -->
 <app.grapheneos.camera.ui.SettingsFrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -304,8 +304,8 @@
 
                     </LinearLayout>
 
-                    <!-- 水印：开关，开 = 成片右下角打当前胶片机名字（代号 · 影调），
-                         方便测试期反馈时一眼认出是哪台拍的。默认开。 -->
+                    <!-- 日期戳：全局开关（2026-12-13），开 = 所有模式成片
+                         右下角打橙色日期，关 = 都不打。默认关。 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -324,7 +324,7 @@
                             <TextView
                                 android:layout_height="wrap_content"
                                 android:layout_width="wrap_content"
-                                android:text="@string/film_settings_watermark"
+                                android:text="@string/film_settings_date_stamp"
                                 android:textSize="16sp"
                                 android:textColor="@color/film_text_primary" />
 
@@ -332,25 +332,25 @@
                                 android:layout_height="wrap_content"
                                 android:layout_width="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/film_settings_watermark_sub"
+                                android:text="@string/film_settings_date_stamp_sub"
                                 android:textSize="12sp"
                                 android:textColor="@color/film_text_secondary" />
                         </LinearLayout>
 
                         <LinearLayout
-                            android:id="@+id/film_watermark_switch_container"
+                            android:id="@+id/film_date_stamp_switch_container"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:gravity="end|center_vertical">
 
                             <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/film_watermark_switch"
+                                android:id="@+id/film_date_stamp_switch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="@dimen/settings_dialog_switch_height"
                                 android:scaleX="@integer/settings_dialog_switch_scale"
                                 android:scaleY="@integer/settings_dialog_switch_scale"
-                                android:checked="true"
-                                android:contentDescription="@string/film_settings_watermark"/>
+                                android:checked="false"
+                                android:contentDescription="@string/film_settings_date_stamp"/>
 
                         </LinearLayout>
 
@@ -403,7 +403,7 @@
 
                     </LinearLayout>
 
-                    <!-- 保留底片：开关，开 = 同时存一张没加影调的底片（仅相机模式；
+                    <!-- 保留底片：开关，开 = 同时存一张没加影调的底片（仅胶片模式；
                          原画模式不存）。相册里可拿底片重新换相机；占用更多空间。 -->
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -510,6 +510,16 @@
                             android:textSize="12sp"
                             android:textColor="@color/film_text_secondary" />
                     </LinearLayout>
+
+                    <!-- 开源出处（CC BY-SA 4.0 注明）：胶片 LUT 与相机仿真数据来源。 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="@dimen/settings_dialog_menu_item_horizontal"
+                        android:paddingVertical="@dimen/settings_dialog_menu_item_vertical"
+                        android:text="@string/film_settings_credits"
+                        android:textSize="12sp"
+                        android:textColor="@color/film_text_secondary" />
 
                     <!-- Extra padding for the bottom of the list -->
                     <View

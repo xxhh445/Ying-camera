@@ -29,9 +29,14 @@ import app.grapheneos.camera.ITEM_TYPE_IMAGE
 import app.grapheneos.camera.capturer.ImageSaverException.Place
 import app.grapheneos.camera.clearExif
 import app.grapheneos.camera.fixExif
+import com.lin.filmcam.album.EditRecipe
 import com.lin.filmcam.film.CubeLut
 import com.lin.filmcam.film.FilmProcessor
 import com.lin.filmcam.film.FilmProfile
+import com.lin.filmcam.film.LensProcessor
+import com.lin.filmcam.film.LensSelection
+import com.lin.filmcam.film.DiffusionParams
+import com.lin.filmcam.film.Lenses
 import androidxc.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileInputStream
@@ -85,21 +90,19 @@ class ImageSaver(
     val filmLook: FilmProfile? = null,
     // ---- v1.4 保留原始照片：开 = 除了胶片成片，再存一张没加影调的原片 ----
     val keepOriginal: Boolean = false,
-    // ---- AI 模式：filmLook == null（成片就是原片），但 AI 修图要底片重渲染，
-    // 所以仍要另存一份底片（_orig）。原画模式不用，因为成片本身就是原片。 ----
-    val saveOriginalCopy: Boolean = false,
     // ---- 焦段裁切：框的宽高各占成片的比例（24mm = 1.0 不裁；35mm ≈ 0.686；
     // 50mm = 0.48；85mm ≈ 0.282）。拍照时按此对成片做中心裁切，框外丢弃。
     val cropFactor: Float = 1f,
     // ---- v1.2 全局参数：拍照瞬间锁定的色温（null = 自动）/ 曝光（EV） ----
     val filmTempKelvin: Int? = null,
     val filmExposureEv: Float = 0f,
-    // ---- 1.5.1 相机名水印：开 = 成片右下角打当前胶片机名字。拍照瞬间锁定。 ----
-    val filmWatermarkEnabled: Boolean = true,
+    // ---- 2026-12-13 日期戳全局开关：开 = 所有模式成片右下打橙色日期。
+    // 拍照瞬间锁定（相机名水印同日已移除）。 ----
+    val filmDateStampEnabled: Boolean = false,
     // ---- 1.6.0 人像提亮：开 = 拍完检测到人脸时只提亮脸部。拍照瞬间锁定。 ----
     val filmFaceBrightenEnabled: Boolean = true,
     // ---- v1.20.0 调色盘：原画模式的色调/色彩/强度。拍照瞬间锁定。
-    // 只在原画模式用（相机模式有胶片影调，不上盘）。强度 0 或色调色彩
+    // 只在原画模式用（胶片模式有胶片影调，不上盘）。强度 0 或色调色彩
     // 都为 0 = 盘不起作用，成片就是相机原生 JPEG，不重新编码。 ----
     val paletteTone: Float = 0f,
     val paletteColor: Float = 0f,
@@ -110,9 +113,16 @@ class ImageSaver(
     val focalLengthMm: Int = 24,
     val paletteStyleId: String = "standard",
     val overlayCameraId: String? = null,
+    // ---- 2026-12-11 镜头滤镜：原画模式的镜头 id + 档位 id。拍照瞬间锁定；
+    // 只在原画模式传（胶片模式传 null，镜头不进胶片管线）。 ----
+    val lensId: String? = null,
+    val lensLevelId: String? = null,
 ) : ImageCapture.OnImageCapturedCallback()
 {
     val captureTime = Date()
+
+    /** 拍照瞬间锁定的镜头（已解析；null = 关 / id 对不上）。 */
+    private val lensSelection: LensSelection? = Lenses.selection(lensId, lensLevelId)
     val contentResolver = appContext.contentResolver
     val mainThreadExecutor = appContext.mainExecutor
 
@@ -284,16 +294,16 @@ class ImageSaver(
             processedJpegBytes = originalJpegBytes
         }
 
-        // ---- v1.51.0 统一位图管线：一次解码 → 胶片 → 调色盘 → 一次编码 ----
+        // ---- v1.51.0 统一位图管线：一次解码 → 胶片 → 调色盘 → 镜头 → 一次编码 ----
         // 旧版：胶片编码 JPEG → 调色再解码 → 再编码 JPEG（叠加模式两次编解码，
         // 还丢 EXIF UserComment，见审计 A5/A6）。新版全程只用位图，最后编一次。
-        // 顺序与参数不变：胶片在前、调色盘在后；水印仍在胶片阶段、调色盘之前。
+        // 顺序与参数不变：胶片在前、调色盘在后、镜头最后；水印仍在胶片阶段、调色盘之前。
         // 回退语义与旧版一致：胶片失败 → 原图（仍可套盘）；调色失败 → 保留胶片结果。
         // Bitmap 生命周期：FilmProcessor.process 会回收输入；调色盘不回收输入，
         // 由调用方在成功后回收；裁切位图一旦进了胶片就失效，不可复用。
         val paletteActive = com.lin.filmcam.film.Palette.isActive(
             paletteTone, paletteColor, paletteIntensity, paletteWarmth)
-        if (filmLook != null || paletteActive) {
+        if (filmLook != null || paletteActive || lensSelection != null || filmDateStampEnabled) {
             var inputBitmap: Bitmap? = croppedBitmap
             var resultBitmap: Bitmap? = null
             var filmFailed = false
@@ -305,7 +315,9 @@ class ImageSaver(
                             decodedSize = "${it.width}x${it.height}"
                         }
                         inputBitmap = null // 已交给 process，生命周期归它
-                        val sharpenBoost = (1f + (1f - cropFactor) * 0.25f).coerceAtMost(2f)
+                        var sharpenBoost = (1f + (1f - cropFactor) * 0.25f).coerceAtMost(2f)
+                        // 2026-12-11 镜头开着时锐化调低（§06 参数表），避免把光晕边缘重新锐化。
+                        (lensSelection?.params as? DiffusionParams)?.let { sharpenBoost *= it.sharpenFactor }
                         val startOfFilm = timestamp()
                         resultBitmap = filmProcessBitmap(src, filmLook, sharpenBoost)
                         logDuration(startOfFilm) { "film processing (${filmLook.id})" }
@@ -335,12 +347,50 @@ class ImageSaver(
                         // resultBitmap 保持：胶片结果（若有）；否则 null → 原图
                     }
                 }
+                // ---- 镜头（2026-12-11，原画模式）：调色盘之后、编码之前；只在原画模式 ----
+                // 顺序和预览一致（底片 → 胶片/调色盘 → 镜头）。失败就保留之前的结果，
+                // 和调色盘失败的回退语义一致。
+                if (lensSelection != null) {
+                    try {
+                        val src = resultBitmap ?: inputBitmap
+                            ?: decodeUpright(originalJpegBytes).also {
+                                decodedSize = "${it.width}x${it.height}"
+                            }
+                        inputBitmap = null
+                        val startOfLens = timestamp()
+                        val lensBitmap = LensProcessor.apply(src, lensSelection)
+                        if (lensBitmap !== src) src.recycle()
+                        resultBitmap = lensBitmap
+                        logDuration(startOfLens) { "lens (${lensSelection.def.id}/${lensSelection.level.id})" }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "lens failed, keeping photo without lens", e)
+                        notifyProcessingFailed("镜头处理失败，已保留原图")
+                        // resultBitmap 保持：之前的结果（胶片/调色）；否则 null → 原图
+                    }
+                }
+                // ---- 日期戳（2026-12-13 全局开关）：所有模式最后统一印，
+                // 在胶片/调色盘/镜头之后，右下角橙色日期。原画无任何
+                // 管线时也进这里（上面条件含 filmDateStampEnabled）。
+                // 失败保留之前的结果，和调色/镜头回退语义一致。 ----
+                if (filmDateStampEnabled) {
+                    try {
+                        val src = resultBitmap ?: inputBitmap
+                            ?: decodeUpright(originalJpegBytes).also {
+                                decodedSize = "${it.width}x${it.height}"
+                            }
+                        inputBitmap = null
+                        resultBitmap = com.lin.filmcam.film.FilmProcessor
+                            .applyDateStamp(src, captureTime)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "date stamp failed, keeping photo without stamp", e)
+                    }
+                }
                 // ---- 一次编码 ----
                 if (resultBitmap != null) {
                     // UserComment：有胶片且胶片成功时写（旧版叠加模式会丢掉它）；
                     // 只有调色（无胶片）时不写，与旧版一致。
                     val comment =
-                        if (filmLook != null && !filmFailed) "影 \u00b7 ${filmLook.displayName}"
+                        if (filmLook != null && !filmFailed) "Y cam \u00b7 ${filmLook.displayName}"
                         else null
                     processedJpegBytes = encodeBitmapWithExif(resultBitmap, srcExif, comment)
                     resultBitmap.recycle()
@@ -357,7 +407,7 @@ class ImageSaver(
                 resultBitmap?.recycle()
             }
         } else if (croppedBitmap != null) {
-            // 既无胶片也无调色：成片就是原图字节，裁切位图不再需要
+            // 既无胶片也无调色也无镜头：成片就是原图字节，裁切位图不再需要
             croppedBitmap.recycle()
         }
 
@@ -367,7 +417,8 @@ class ImageSaver(
             BitmapFactory.decodeByteArray(processedJpegBytes, 0, processedJpegBytes.size, outBounds)
             Log.d(TAG, "imaging chain result: decoded=$decodedSize " +
                 "out=${outBounds.outWidth}x${outBounds.outHeight} " +
-                "film=${filmLook?.id ?: "none"} paletteActive=$paletteActive")
+                "film=${filmLook?.id ?: "none"} paletteActive=$paletteActive " +
+                "lens=${lensSelection?.let { "${it.def.id}/${it.level.id}" } ?: "none"}")
         }
 
         val startOfWriting = timestamp()
@@ -409,8 +460,7 @@ class ImageSaver(
         logDuration(startOfWriting) {"image writing (album: $useAlbumDir)"}
 
         // v1.4 保留原始照片：再存一张没加影调的原片（失败不影响成片，只记日志）
-        // AI 模式 filmLook == null 也存：成片就是原片，但 AI 修图要拿底片重渲染。
-        if (keepOriginal && (filmLook != null || saveOriginalCopy)) {
+        if (keepOriginal && filmLook != null) {
             saveOriginalPhoto(originalJpegBytes)
         }
 
@@ -610,17 +660,11 @@ class ImageSaver(
         val faceResult = if (filmFaceBrightenEnabled) {
             com.lin.filmcam.film.FaceBrighten.detect(bitmap)
         } else null
-        // 相机名水印：开 = 右下角打“代号 · 影调”（如 FXN R · 富士暖调），
-        // 影调为空时只打代号；关 = 不打。
-        val watermarkText = if (filmWatermarkEnabled) {
-            val tone = profile.cameraTone
-            if (tone.isBlank()) profile.cameraCode else "${profile.cameraCode} · $tone"
-        } else null
         return FilmProcessor.process(
             bitmap, profile, captureTime,
             tempKelvin = filmTempKelvin, exposureEv = filmExposureEv,
             lut = loadFilmLut(profile.lutAsset),
-            watermarkText = watermarkText,
+            dateStamp = false, // 日期戳走下面统一阶段（原画也要印）
             faceMask = faceResult?.mask,
             faceMaskW = faceResult?.maskW ?: 0,
             faceMaskH = faceResult?.maskH ?: 0,
@@ -741,7 +785,7 @@ class ImageSaver(
         val dir = AlbumStorage.albumDir(appContext)
         val file = File(dir, fileName())
         if (!file.exists()) return -1L
-        val origFile = if (keepOriginal && (filmLook != null || saveOriginalCopy)) {
+        val origFile = if (keepOriginal && filmLook != null) {
             File(dir, fileNameOriginal()).takeIf { it.exists() }
         } else null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -763,6 +807,18 @@ class ImageSaver(
             paletteIntensity = paletteIntensity,
             paletteStyleId = paletteStyleId,
             overlayCameraId = overlayCameraId,
+            // 配方：镜头（原画）+ 默认相框（SX70 宝丽来框 / BIGSHOT
+            // 撕拉片框，2026-12-13）。相框只记配方不烤进成片文件，
+            // 详情/导出时现画，用户在编辑里可改。
+            editRecipe = run {
+                var recipe: String? = lensSelection?.let {
+                    EditRecipe.withLens(null, it.def.id, it.level.id)
+                }
+                filmLook?.defaultFrameId?.let { frameId ->
+                    recipe = EditRecipe.withFrameId(recipe, frameId)
+                }
+                recipe
+            },
         )
         return AlbumRepository.record(appContext, photo)
     }

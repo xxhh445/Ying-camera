@@ -10,7 +10,6 @@ coreKtx = "1.19.1"
 material = "1.14.0"
 zxing = "3.5.4"
 mlkitFaceDetection = "16.1.7"
-onnxruntime = "1.32.0"
 room = "2.7.2"
 viewpager2 = "1.1.0"
 
@@ -26,8 +25,6 @@ androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx"
 material = { module = "com.google.android.material:material", version.ref = "material" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFaceDetection" }
-# AI 修图端侧 LUT 模型：ONNX Runtime Android（CPU 推理；模型见 assets/models/）
-onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 
 # v1.36.0 相册：Room 数据库（实体 Photo + DAO + Database）
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }

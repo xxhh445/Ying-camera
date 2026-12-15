@@ -50,6 +50,15 @@ class FaceMeteringAnalyzer(private val mActivity: MainActivity) : Analyzer {
         private const val SCENE_INTERVAL_MS = 1500L
 
         /**
+         * 2026-12-11 功耗（第 4 项）：人脸检测的节流间隔（毫秒）——
+         * 每 200ms 最多测一次（约 5Hz）。v1.63.0 改成每帧都测是为了框平滑，
+         * 但 ACCURATE 单次检测本身就慢（约 10Hz），每帧测等于一直满负荷；
+         * 显示层有 EMA 插值，200ms 一测框也不会跳。场景统计在上面照常
+         * 1.5s 跑，不受这个节流影响。
+         */
+        private const val DETECT_INTERVAL_MS = 200L
+
+        /**
          * v1.63.2：去重阈值——两个框的交并比超过这个值就认为是同一张脸
          * 被报了两次，只留大的。
          */
@@ -104,6 +113,7 @@ class FaceMeteringAnalyzer(private val mActivity: MainActivity) : Analyzer {
     private var lastMeterMs = 0L
     private var lastMeterX = -1f
     private var lastMeterY = -1f
+    private var lastDetectMs = 0L
 
     override fun analyze(image: ImageProxy) {
         try {
@@ -120,6 +130,13 @@ class FaceMeteringAnalyzer(private val mActivity: MainActivity) : Analyzer {
                     mActivity.runOnUiThread { mActivity.onSceneAnalyzed(lum, warm) }
                 }
             }
+
+            // 2026-12-11 功耗：人脸检测 200ms 最多一次（约 5Hz），其余帧
+            // 直接跳过——整个 analyze() 包在 try-finally 里，return 也会关
+            // image，不会堵住管线。跳过的帧不更新人脸框，显示层靠上一次的
+            // 框 + EMA 平滑顶着。
+            if (now - lastDetectMs < DETECT_INTERVAL_MS) return
+            lastDetectMs = now
 
             val rotation = image.imageInfo.rotationDegrees
             val input = InputImage.fromMediaImage(mediaImage, rotation)

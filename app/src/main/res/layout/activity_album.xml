@@ -50,6 +50,7 @@
             android:textStyle="bold"
             android:textColor="@color/film_text_primary" />
 
+        <!-- 2026-12-12 截图点评：「选择」改品牌橙，和标题拉开层级。 -->
         <TextView
             android:id="@+id/album_select_action"
             android:layout_width="wrap_content"
@@ -57,11 +58,81 @@
             android:gravity="center"
             android:text="@string/album_select"
             android:textSize="15sp"
-            android:textColor="@color/film_text_primary"
+            android:textColor="@color/film_accent"
             android:paddingHorizontal="16dp"
             android:clickable="true"
             android:focusable="true"
             android:background="?actionBarItemBackground" />
+    </LinearLayout>
+
+    <!-- 2026-12-12 截图点评：顶部筛选（全部 / 胶片 / 原画 / 收藏），
+         选中橙字 + 胶囊底（代码里切），未选中次级灰。筛选只换列表内容，
+         日期分组和多选逻辑不变（切筛选时退出多选）。
+         2026-12-12 第二轮点评：四颗 chip 固定 48dp 高（原来 wrap+minHeight，
+         未选中透明底显得矮一截），未选中给极淡底同高同形。 -->
+    <LinearLayout
+        android:id="@+id/album_filter_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/album_filter_all"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:text="@string/album_filter_all"
+            android:textSize="14sp"
+            android:textColor="@color/film_accent"
+            android:background="@drawable/film_capsule_active_bg"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/album_filter_film"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:text="@string/album_filter_film"
+            android:textSize="14sp"
+            android:textColor="@color/film_text_secondary"
+            android:background="@drawable/album_filter_inactive_bg"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/album_filter_original"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:text="@string/album_filter_original"
+            android:textSize="14sp"
+            android:textColor="@color/film_text_secondary"
+            android:background="@drawable/album_filter_inactive_bg"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/album_filter_favorite"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:text="@string/album_favorite"
+            android:textSize="14sp"
+            android:textColor="@color/film_text_secondary"
+            android:background="@drawable/album_filter_inactive_bg"
+            android:clickable="true"
+            android:focusable="true" />
     </LinearLayout>
 
     <!-- 共 N 张 · 已用 X：次级信息，12sp 中灰，和网格左缘对齐。

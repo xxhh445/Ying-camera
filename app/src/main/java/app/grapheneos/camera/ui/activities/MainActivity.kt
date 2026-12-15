@@ -24,6 +24,7 @@ import android.graphics.Outline
 import android.graphics.ImageDecoder
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -109,14 +110,9 @@ import app.grapheneos.camera.R
 import app.grapheneos.camera.capturer.ImageCapturer
 import app.grapheneos.camera.analyzer.FaceMeteringAnalyzer
 import com.lin.filmcam.album.AlbumActivity
-import com.lin.filmcam.album.AiRetouchFlow
 import com.lin.filmcam.album.AlbumRepository
 import com.lin.filmcam.album.Photo
 import com.lin.filmcam.album.ThumbnailLoader
-import com.lin.filmcam.film.AiAnalyzingView
-import com.lin.filmcam.film.AiLutRetouch
-import com.lin.filmcam.film.AiModelUpdate
-import com.lin.filmcam.film.AiStyle
 import com.lin.filmcam.film.AppReport
 import com.lin.filmcam.film.AppUpdate
 import com.lin.filmcam.film.AutoMode
@@ -124,11 +120,12 @@ import com.lin.filmcam.film.ColorTemperature
 import com.lin.filmcam.film.FilmController
 import com.lin.filmcam.film.FilmMode
 import com.lin.filmcam.film.FilmLooks
+import com.lin.filmcam.film.LensPickerSheet
+import com.lin.filmcam.film.LensPreviewEffect
 import com.lin.filmcam.film.LensProbe
 import com.lin.filmcam.film.LutPreviewEffect
 import com.lin.filmcam.film.Palette
 import com.lin.filmcam.film.PalettePreviewEffect
-import com.lin.filmcam.film.StylePickerSheet
 import com.lin.filmcam.film.FilmProcessor
 import com.lin.filmcam.film.FilmProfile
 import kotlin.math.roundToInt
@@ -200,9 +197,32 @@ open class MainActivity : AppCompatActivity(),
     // v1.4：每台相机一张卡片，存（代号行，影调行，卡片容器）。
     private val filmSelectorViews = mutableMapOf<String, Triple<TextView, TextView, View>>()
 
-    // v1.19.0：相机选择器是否展开（点「相机模式」展开，再点收起）。
+    // 「上次」角标 view 的 tag，refreshFilmSelectorStyles 靠它找角标刷显隐。
+    private val RECENT_BADGE_TAG = "recent_badge"
+
+    // v1.19.0：相机选择器是否展开（点「胶片模式」展开，再点收起）。
     // 原画模式时选择器一定收起。重启后默认收起。
     private var isCameraSelectorExpanded = false
+
+    /**
+     * 胶片模式入口先选滤镜（2026-12-11）：进入胶片模式时为 true，预览框不显示画面、
+     * 快门行和参数行藏起，只留药丸 + 提示 + 选择器；用户在选择器里点了一卷后
+     * 才清掉（见 finishFilmPick）。自动选机和左右滑动不算挑选，不清这个状态。
+     */
+    private var isFilmPickPending = false
+
+    /**
+     * 镜头面板（2026-12-12 非模态）：覆盖层面板实例，懒建；
+     * 打开时返回键先收面板（lensSheetBackCallback 只在面板开着时启用），
+     * 点面板外空白由 dispatchTouchEvent 收起并吃掉这一击（不触发对焦）。
+     */
+    private var lensSheet: LensPickerSheet? = null
+    private var lensSheetConsumeGesture = false
+    private val lensSheetBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            lensSheet?.dismiss()
+        }
+    }
 
     /** v1.2 参数滑条当前打开的是哪一个："temp"（色温）/"exp"（曝光）/null（收起）。 */
     private var filmParamPanelMode: String? = null
@@ -347,6 +367,23 @@ open class MainActivity : AppCompatActivity(),
     private val focusRingHandler: Handler = Handler(Looper.getMainLooper())
     private val focusRingCallback: Runnable = Runnable {
         focusRing.visibility = View.INVISIBLE
+    }
+
+    // 对焦环淡出任务（2026-12-12）：单独一个 Runnable，连点时能撤掉旧的。
+    private val focusRingFadeRunnable: Runnable = Runnable {
+        focusRing.animate()
+            .alpha(0f)
+            .setStartDelay(0)
+            .setDuration(300)
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    focusRing.visibility = View.INVISIBLE
+                    focusRing.alpha = 1f
+                    focusRing.scaleX = 1f
+                    focusRing.scaleY = 1f
+                }
+            })
+            .start()
     }
 
     lateinit var micOffIcon: ImageView
@@ -535,15 +572,14 @@ open class MainActivity : AppCompatActivity(),
     }
 
     /**
-     * 启动检查（v0.7.0）：四件事，各跑各的、互不挡路——
-     * 上报安装信息（静默，失败也不打扰）、查新版、拉新通知、
-     * 查 AI 修图模型有没有新版（静默下载，下次启动生效）。
+     * 启动检查（v0.7.0）：三件事，各跑各的、互不挡路——
+     * 上报安装信息（静默，失败也不打扰）、查新版、拉新通知。
+     * （AI 模式 2026-12-11 已删，模型 OTA 检查随之去掉。）
      */
     private fun launchStartupChecks() {
         AppReport.reportLaunch(filmController)
         AppUpdate.checkOnLaunch(this)
         AppReport.checkNotices(this, filmController)
-        AiModelUpdate.checkOnLaunch(this)
     }
 
     private fun showAudioPermissionDeniedDialog(onDisableAudio: () -> Unit = {}) {
@@ -583,6 +619,8 @@ open class MainActivity : AppCompatActivity(),
         // aspect ratio partway through the switch. Cropping keeps it covering that box; the layout's
         // fitStart, which is there for the captured photo CaptureActivity shows in this same view,
         // would leave a bar down the side of the preview until the new camera streams.
+        mainOverlay.animate().cancel()
+        mainOverlay.alpha = 1f
         mainOverlay.scaleType = ImageView.ScaleType.CENTER_CROP
         setBlurBitmapCompat(mainOverlay, lastFrame)
         settingsIcon.visibility = View.INVISIBLE
@@ -591,10 +629,13 @@ open class MainActivity : AppCompatActivity(),
     }
 
     private fun hidePreviewTransition() {
+        val wasShown = transitionShown
         transitionShown = false
-        mainOverlay.visibility = View.INVISIBLE
 
         if (camConfig.isQRMode) {
+            mainOverlay.animate().cancel()
+            mainOverlay.alpha = 1f
+            mainOverlay.visibility = View.INVISIBLE
             return
         }
 
@@ -604,6 +645,28 @@ open class MainActivity : AppCompatActivity(),
         }
 
         settingsIcon.isEnabled = true
+
+        // 2026-12-12：新画面首帧到了，过渡静帧 150ms 淡出而不是硬切，
+        // 翻转/切模式的接缝更顺。只动覆盖层 alpha，不碰 PreviewView 本体；
+        // 系统关了动画就直接隐藏。淡完把 alpha 复位 1，免得下次拍照白闪
+        // （共用 mainOverlay）被压暗。
+        if (wasShown && mainOverlay.visibility == View.VISIBLE &&
+            areSystemAnimationsEnabled()
+        ) {
+            mainOverlay.animate().cancel()
+            mainOverlay.animate()
+                .alpha(0f)
+                .setDuration(150)
+                .withEndAction {
+                    mainOverlay.visibility = View.INVISIBLE
+                    mainOverlay.alpha = 1f
+                }
+                .start()
+        } else {
+            mainOverlay.animate().cancel()
+            mainOverlay.alpha = 1f
+            mainOverlay.visibility = View.INVISIBLE
+        }
     }
 
     fun updateLastFrame() {
@@ -695,8 +758,40 @@ open class MainActivity : AppCompatActivity(),
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             prefetchLastFrame()
+            // 镜头面板（非模态）开着时，点面板外空白 = 收起面板，并吃掉
+            // 这一整击：不触发点击对焦、也不误触底下按钮。镜头按钮本身
+            // 除外（它负责开关面板，交给按钮自己的点按处理）。判定用面板
+            // 停稳后的区域：打开动画还没滑到位时，按 chip 停稳位置点的
+            // 那一下也算点在面板里，吃掉但不收起，免得选镜头时面板退出。
+            val sheet = lensSheet
+            if (sheet?.isShowing == true &&
+                !isTouchInsideView(ev, binding.filmLensButton) &&
+                !sheet.containsCurrentBounds(ev.rawX, ev.rawY)
+            ) {
+                if (!sheet.containsBounds(ev.rawX, ev.rawY)) {
+                    sheet.dismiss()
+                }
+                lensSheetConsumeGesture = true
+                return true
+            }
+        }
+        if (lensSheetConsumeGesture) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP ||
+                ev.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                lensSheetConsumeGesture = false
+            }
+            return true
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun isTouchInsideView(ev: MotionEvent, view: View): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return ev.rawX >= loc[0] && ev.rawX < loc[0] + view.width &&
+            ev.rawY >= loc[1] && ev.rawY < loc[1] + view.height
     }
 
     // A copy taken for a switch that never happened shows a scene the camera has since moved on
@@ -720,35 +815,32 @@ open class MainActivity : AppCompatActivity(),
         focusRing.alpha = 1f
 
         if (areSystemAnimationsEnabled()) {
-            // Animate the focus ring to disappear
+            // 2026-12-12：对焦环从 1.3 倍缩到 1 倍（200ms 减速），
+            // 停留后约 1.5 秒淡出（原来无缩放、0.8 秒就消失）。
+            // 只动 transform/alpha；连点时取消上一次，从头来。
+            focusRing.animate().cancel()
+            focusRing.scaleX = 1.3f
+            focusRing.scaleY = 1.3f
             focusRing.animate()
-                .setStartDelay(500)
-                .setDuration(300)
-                .alpha(0f)
-                .setListener(object : Animator.AnimatorListener {
-
-                    var isCancelled = false
-
-                    override fun onAnimationStart(animation: Animator) {}
-
-                    override fun onAnimationEnd(animator: Animator) {
-
-                        if (!isCancelled) {
-                            focusRing.visibility = View.INVISIBLE
-                        }
-
-                        isCancelled = false
-                    }
-
-                    override fun onAnimationCancel(animation: Animator) {
-                        isCancelled = true
-                    }
-
-                    override fun onAnimationRepeat(animation: Animator) {}
-                }).start()
-        } else {
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay(0)
+                .setDuration(200)
+                .setInterpolator(DecelerateInterpolator())
+                .setListener(null)
+                .start()
+            // 淡出单独排：1.2 秒后开始，300ms 淡完（总计约 1.5 秒）。
+            // 用 Handler 而不是同一个 animator 的 delay，免得缩放和
+            // 淡出互相取消；连点时旧的淡出任务先撤掉。
             focusRingHandler.removeCallbacks(focusRingCallback)
-            focusRingHandler.postDelayed(focusRingCallback, 800)
+            focusRingHandler.removeCallbacks(focusRingFadeRunnable)
+            focusRingHandler.postDelayed(focusRingFadeRunnable, 1200)
+        } else {
+            focusRing.scaleX = 1f
+            focusRing.scaleY = 1f
+            focusRingHandler.removeCallbacks(focusRingCallback)
+            focusRingHandler.removeCallbacks(focusRingFadeRunnable)
+            focusRingHandler.postDelayed(focusRingCallback, 1500)
         }
     }
 
@@ -1000,6 +1092,8 @@ open class MainActivity : AppCompatActivity(),
 
         // v1 胶片机：退到后台时停掉颗粒动画，省电
         stopFilmGrainAnimation()
+        // 镜头面板是覆盖层，退后台先收起，回来不浮在取景框上。
+        lensSheet?.dismiss()
 
         // Leaving a mode switch waiting on an animation that will never finish would strand the
         // strip on a mode the camera never entered.
@@ -1164,6 +1258,21 @@ open class MainActivity : AppCompatActivity(),
             rotate.interpolator = LinearInterpolator()
 
             it.startAnimation(rotate)
+            // 2026-12-12：翻转要重绑相机（主线程阻塞约半秒），先把最后一帧
+            // 模糊图盖上再翻，免得先黑/冻一瞬、stream 状态回调才盖。
+            // lastFrame 已在按下时由 dispatchTouchEvent 异步预取。
+            // 挑选滤镜时预览本来就不显示，不盖（别把挑选界面弄坏）。
+            // 若对侧镜头不支持、翻转被撤销，就不会有新首帧来收遮罩，
+            // 用 lensFacing 是否真的变了判断，变回来就自己收掉。
+            val facingBefore = camConfig.lensFacing
+            if (!isFilmPickPending) {
+                showPreviewTransition()
+                mainOverlay.postDelayed({
+                    if (transitionShown && camConfig.lensFacing == facingBefore) {
+                        hidePreviewTransition()
+                    }
+                }, 600)
+            }
             camConfig.toggleCameraSelector()
             updateFilmFlipButton()
         }
@@ -1243,8 +1352,6 @@ open class MainActivity : AppCompatActivity(),
         settingsIcon = binding.settingsOption
         // v1 胶片机 UI（选择器、顶部闪光灯、日期戳、颗粒浮层）
         initFilmUi()
-        // AI 分析期间按返回 = 取消这次分析（平时不启用，不影响正常返回）。
-        onBackPressedDispatcher.addCallback(this, aiAnalyzingBackCallback)
         settingsIcon.setOnClickListener {
             if (!camConfig.isQRMode) {
                 // v1.44.0：展开状态用箭头朝向表示——打开设置时箭头转 180°，
@@ -1357,6 +1464,13 @@ open class MainActivity : AppCompatActivity(),
         }
 
         setContentView(binding.getRoot())
+
+        // 2026-12-11 功耗（第 4 项）：刷新率封 60Hz——只影响本窗口的合成
+        // 刷新率（取景器、滚动、动画都按 60Hz 走），预览/成片分辨率不动。
+        // preferredRefreshRate 是 API 30+ 才有的，minSdk 29 要守一下。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
+        }
 
         WindowInsetsControllerCompat(window, rootView).let { controller ->
             controller.hide(WindowInsetsCompat.Type.statusBars())
@@ -1471,7 +1585,13 @@ open class MainActivity : AppCompatActivity(),
 
     private fun repositionTabLayout() {
 
-        threeButtons.visibility = View.VISIBLE
+        // 2026-12-11 胶片挑选 bug：这里必须用 INVISIBLE 不能用 GONE。
+        // film_mode_container / 583 行控制行 / 计时器都用 layout_above 锚在
+        // threeButtons 上；GONE 会让这条规则失效、三个 view 全掉到顶部
+        // （挑选时选择器压住顶上药丸就是这么来的）。INVISIBLE 不显示也不
+        // 接点击，但占位还在，锚点不丢；1494 行的 height 计算也因此拿到
+        // 正常高度（GONE 时是 0）。
+        threeButtons.visibility = if (isFilmPickPending) View.INVISIBLE else View.VISIBLE
 
         tabLayout.viewTreeObserver.addOnPreDrawListener(
             object : ViewTreeObserver.OnPreDrawListener {
@@ -2226,7 +2346,6 @@ open class MainActivity : AppCompatActivity(),
 
     override fun onDestroy() {
         super.onDestroy()
-        dismissAiAnalyzingOverlay()
         unregisterReceiver(updateDownloadReceiver)
         camConfig.stopAwaitingCameraReturn()
         SensorOrientationChangeNotifier.clearInstance()
@@ -2348,10 +2467,37 @@ open class MainActivity : AppCompatActivity(),
         imagePreview.setImageBitmap(bitmap)
         thumbnailItem = if (bitmap != null) item else null
         if (isNew) {
-            imagePreview.scaleX = 0.6f
-            imagePreview.scaleY = 0.6f
-            imagePreview.alpha = 0f
-            imagePreview.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start()
+            // 2026-12-12：新缩略图从预览中心方向飞入左下角相册入口
+            // （250ms，只动 transform/alpha），像刚拍的照片落进相册；
+            // 原来是原地 0.6→1 缩放淡入。系统关了动画就直接到位。
+            imagePreview.animate().cancel()
+            if (areSystemAnimationsEnabled() && imagePreview.width > 0) {
+                val thumbLoc = IntArray(2)
+                imagePreview.getLocationOnScreen(thumbLoc)
+                val previewLoc = IntArray(2)
+                previewView.getLocationOnScreen(previewLoc)
+                val dx = (previewLoc[0] + previewView.width / 2f) -
+                    (thumbLoc[0] + imagePreview.width / 2f)
+                val dy = (previewLoc[1] + previewView.height / 2f) -
+                    (thumbLoc[1] + imagePreview.height / 2f)
+                imagePreview.translationX = dx * 0.55f
+                imagePreview.translationY = dy * 0.55f
+                imagePreview.scaleX = 2.4f
+                imagePreview.scaleY = 2.4f
+                imagePreview.alpha = 0.9f
+                imagePreview.animate()
+                    .translationX(0f).translationY(0f)
+                    .scaleX(1f).scaleY(1f).alpha(1f)
+                    .setDuration(250)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                imagePreview.translationX = 0f
+                imagePreview.translationY = 0f
+                imagePreview.scaleX = 1f
+                imagePreview.scaleY = 1f
+                imagePreview.alpha = 1f
+            }
         }
     }
 
@@ -2359,6 +2505,9 @@ open class MainActivity : AppCompatActivity(),
 
     /** 初始化胶片机 UI：选择器、顶部闪光灯、日期戳、颗粒浮层、首次提示。 */
     private fun initFilmUi() {
+        // 镜头面板开着时返回键先收面板（回调只在面板打开期间启用，
+        // 见 onLensButtonClicked 里 onShowingChanged 的同步）。
+        onBackPressedDispatcher.addCallback(this, lensSheetBackCallback)
         // 颗粒贴片：取景器已不再显示颗粒（2026-11-27 晚 lin），贴片留着备用，
         // 成片颗粒走烤片管线，不走这里
         filmGrainTiles = listOf(0L, 1L).map { seed ->
@@ -2369,8 +2518,14 @@ open class MainActivity : AppCompatActivity(),
         buildFilmSelector()
         setupFilmSelectorSnap()
         initFilmModePicker()
-        initAiStylePicker()
+        setupGridExclusions()
         initFilmPalette()
+        // 2026-12-11：启动时如果已在胶片模式（上次保存的），也先选滤镜再出预览。
+        // 2026-12-13 三段模式：胶片/相机冷启动都先选（选卷/选台），原画直接出预览。
+        if (filmController.mode != FilmMode.ORIGINAL) {
+            isFilmPickPending = true
+            isCameraSelectorExpanded = true
+        }
         refreshFilmModeUI()
         applyFilmPreview()
         initFilmParams()
@@ -2401,6 +2556,8 @@ open class MainActivity : AppCompatActivity(),
                 return@setOnClickListener
             }
             camConfig.toggleFlashMode()
+            // 手动拨了闪光：GOLD 默认闪光的恢复记忆清掉，尊重手动选择。
+            flashModeBeforeCameraDefault = null
             updateFilmFlashButton()
             // v1.44.0：常驻小字去掉了，切换时用 Snackbar 短暂报一下当前状态
             // （闪光开 / 闪光自动 / 闪光关），不然只看图标分不清。
@@ -2429,119 +2586,234 @@ open class MainActivity : AppCompatActivity(),
         }
     }
 
-    /** v1.4：按 FilmLooks.VISIBLE 生成底部「相机」选择器（DAZZ 式，不再叫滤镜）。
-     *  每台相机一张卡片：顶部是相机卡通抠图（FilmProfile.cartoonResId），
-     *  中间代号（FXN R / CCD R / GRD R），下行影调小字（富士暖调 /
-     *  Y2K闪光 / 理光蓝绿），选中描琥珀边框。
-     *  v1.57.0：只显示可见的 5 台（FilmLooks.VISIBLE），隐藏的 12 台
-     *  不再出现；叠加挑相机复用同一个选择器，也自动只剩 5 台。
-     *  2026-12-05：lin 让全部 20 台都进选择器，hidden 全去掉，
-     *  VISIBLE = ALL，选择器和左右滑动都走全部 20 台。
-     *  2026-12-05 10:46 lin 澄清那是误解：他要的是加 spektrafilm 的
-     *  全部胶片，不是放出旧的 14 台——hidden 已恢复，新加的 16 卷
-     *  spektrafilm 胶片默认可见。
-     *  2026-12-05 10:54 最终口径：选择器 = 调过的三款 + spektrafilm
-     *  全部 20 卷（含 FQS R、NT16）+ Tri-X，共 24 台；其余 12 台 hidden。
-     *  以后加新相机 = FilmLooks 里加一个 FilmProfile（配好 cartoonResId），
-     *  会自动多一张卡片。 */
+    /**
+     * 2026-12-11 最近使用 + 收藏（第 8 项）：主行顺序 = 收藏（VISIBLE 顺序）
+     * 在前 + 其余（VISIBLE 顺序）在后；收藏的卡片代号前加 ★；长按任意卡片
+     * 切换收藏（卡片原来没有长按用途，不冲突）。
+     * 每台相机一张卡片：顶部是相机卡通抠图（FilmProfile.cartoonResId），
+     * 中间代号（FXN R / CCD R / GRD R），下行影调小字（富士暖调 /
+     * Y2K闪光 / 理光蓝绿），选中描琥珀边框。
+     * v1.57.0：只显示可见的 5 台（FilmLooks.VISIBLE），隐藏的 12 台
+     * 不再出现；叠加挑相机复用同一个选择器，也自动只剩 5 台。
+     * 2026-12-05：lin 让全部 20 台都进选择器，hidden 全去掉，
+     * VISIBLE = ALL，选择器和左右滑动都走全部 20 台。
+     * 2026-12-05 10:46 lin 澄清那是误解：他要的是加 spektrafilm 的
+     * 全部胶片，不是放出旧的 14 台——hidden 已恢复，新加的 16 卷
+     * spektrafilm 胶片默认可见。
+     * 2026-12-11：删了调过的三款 + 隐藏的 12 台，只留 21 卷 spektrafilm
+     * 烘焙 LUT / Tri-X；VISIBLE = ALL = 21 卷。
+     * 以后加新相机 = FilmLooks 里加一个 FilmProfile（配好 cartoonResId），
+     * 会自动多一张卡片。 */
     private fun buildFilmSelector() {
         val row = binding.filmSelectorRow
         row.removeAllViews()
         filmSelectorViews.clear()
-        for (profile in FilmLooks.VISIBLE) {
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                // v1.44.0：卡片统一 100dp 宽（最长代号 HASSELBLAD 14sp 等宽
-                // 约 84dp，内容区 92dp 刚好放下），不再 WRAP_CONTENT——
-                // 之前每张卡片宽度随代号长度变，整行对不齐、滚动时还会跳。
-                // 内边距 4dp（横）/ 6dp（纵），卡片之间仍留 4dp 间距。
-                setPadding(dp(4), dp(6), dp(4), dp(6))
-                layoutParams = LinearLayout.LayoutParams(
-                    dp(100),
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { setMargins(dp(4), 0, dp(4), 0) }
-                setOnClickListener { selectFilmLook(profile) }
-            }
-            // 没有内置卡通图的相机（cartoonResId = 0）用默认占位图，
-            // 卡片布局不变、不会崩。
-            val cartoon = ImageView(this).apply {
-                setImageResource(
-                    if (profile.cartoonResId != 0) profile.cartoonResId
-                    else R.drawable.film_camera_placeholder,
-                )
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                adjustViewBounds = true
-                // v1.43.0：卡通 64×40→72×45dp，缩略图是卡片的视觉主体，放大一点
-                layoutParams = LinearLayout.LayoutParams(dp(72), dp(45)).apply {
-                    gravity = Gravity.CENTER
-                }
-            }
-            item.addView(cartoon)
-            val code = TextView(this).apply {
-                text = profile.cameraCode
-                typeface = Typeface.MONOSPACE
-                setTextColor(getColor(R.color.film_text_primary))
-                textSize = 14f
-                // v1.44.0：卡片定宽后文字也定宽（MATCH_PARENT + 居中），
-                // 万一以后代号更长，用 … 截断，不撑宽卡片、不破坏对齐。
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                )
-                gravity = Gravity.CENTER
-                ellipsize = TextUtils.TruncateAt.END
-                maxLines = 1
-            }
-            val tone = TextView(this).apply {
-                text = profile.cameraTone
-                // v1.61.0：影调小字用次级灰（#929292），和代号（近白/橙）拉开层级；
-                // 之前是近白 + alpha 0.7，算下来也是灰，但直接用次级灰更干净。
-                setTextColor(getColor(R.color.film_text_secondary))
-                // v1.43.0：影调小字 12→11sp，中文名做辅助说明，英文代号才是主标题
-                textSize = 11f
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                )
-                gravity = Gravity.CENTER
-                ellipsize = TextUtils.TruncateAt.END
-                maxLines = 1
-            }
-            item.addView(code)
-            item.addView(tone)
+        for (profile in orderedSelectorProfiles()) {
+            val (code, tone, item) = buildFilmCard(profile)
             filmSelectorViews[profile.id] = Triple(code, tone, item)
             row.addView(item)
         }
         refreshFilmSelectorStyles(animate = false)
     }
 
+    /**
+     * 主行顺序：收藏在前，其余在后（都按组内顺序）。
+     * 2026-12-13 三段模式：胶片模式只显 10 卷、相机模式只显 4 台；
+     * 原画叠加挑选保持全组 14 个可选。收藏数据共用一份，展示按组过滤。
+     */
+    private fun orderedSelectorProfiles(): List<FilmProfile> {
+        val source = when {
+            isOverlayPicking -> FilmLooks.VISIBLE
+            filmController.mode == FilmMode.DEVICE -> FilmLooks.VISIBLE_DEVICES
+            else -> FilmLooks.VISIBLE_FILMS
+        }
+        val favs = filmController.favoriteLookIds
+        val (fav, rest) = source.partition { it.id in favs }
+        return fav + rest
+    }
+
+    /** 「上次」角标/定位用的最近 id：只认当前选择器组内的最近一张。 */
+    private fun recentIdInSelectorGroup(): String? {
+        val groupIds = orderedSelectorProfiles().map { it.id }.toSet()
+        return filmController.recentLookIds.firstOrNull { it in groupIds }
+    }
+
+    /** 一张胶片卡片：卡通 + 代号 + 影调小字。点按 = 正常选卷；
+     * 长按 = 切换收藏。
+     * 2026-12-11 最近使用改角标（lin 真机反馈：单独一行挤占空间，
+     * 和焦段条重叠）：上一次用的那张卡，左上角加一个“上次”小 pill；
+     * 收藏的 ★ 在代号前（下面那行），两者位置不重叠。 */
+    private fun buildFilmCard(profile: FilmProfile): Triple<TextView, TextView, View> {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            // v1.44.0：卡片统一 100dp 宽（最长代号 P800+1/P800+2 14sp 等宽
+            // 约 50dp，内容区 92dp 放得下），不再 WRAP_CONTENT——
+            // 之前每张卡片宽度随代号长度变，整行对不齐、滚动时还会跳。
+            // 内边距 4dp（横）/ 6dp（纵），卡片之间仍留 4dp 间距。
+            // 2026-12-12 第二轮点评：卡片整体放大 1.3 倍（宽 100→130dp，
+            // 卡通 72×45→94×59dp，代号 14→16sp，影调 11→12sp），
+            // 挑选页上方大片空白，卡片大一点更像主角、也更好点。
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        // 没有内置卡通图的相机（cartoonResId = 0）用默认占位图，
+        // 卡片布局不变、不会崩。
+        val cartoon = ImageView(this).apply {
+            setImageResource(
+                if (profile.cartoonResId != 0) profile.cartoonResId
+                else R.drawable.film_camera_placeholder,
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            // v1.43.0：卡通 64×40→72×45dp，缩略图是卡片的视觉主体，放大一点
+            // 2026-12-12 第二轮点评：随卡片 1.3 倍放大到 94×59dp。
+            layoutParams = LinearLayout.LayoutParams(
+                dp(94),
+                dp(59),
+            ).apply {
+                gravity = Gravity.CENTER
+            }
+        }
+        content.addView(cartoon)
+        val code = TextView(this).apply {
+            // 收藏的卷代号前加 ★（固定 100dp 宽 + 截断，不撑宽卡片）。
+            text = if (filmController.isFavorite(profile.id)) "★ ${profile.cameraCode}" else profile.cameraCode
+            typeface = Typeface.MONOSPACE
+            setTextColor(getColor(R.color.film_text_primary))
+            // 2026-12-12 第二轮点评：随卡片放大 14→16sp（选中态在
+            // refreshFilmSelectorStyles 里同步，别只改一处）。
+            textSize = 16f
+            // v1.44.0：卡片定宽后文字也定宽（MATCH_PARENT + 居中），
+            // 万一以后代号更长，用 … 截断，不撑宽卡片、不破坏对齐。
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            gravity = Gravity.CENTER
+            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 1
+        }
+        val tone = TextView(this).apply {
+            text = profile.cameraTone
+            // v1.61.0：影调小字用次级灰（#929292），和代号（近白/橙）拉开层级；
+            // 之前是近白 + alpha 0.7，算下来也是灰，但直接用次级灰更干净。
+            setTextColor(getColor(R.color.film_text_secondary))
+            // v1.43.0：影调小字 12→11sp，中文名做辅助说明，英文代号才是主标题
+            // 2026-12-12 第二轮点评：随卡片放大 11→12sp。
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            gravity = Gravity.CENTER
+            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 1
+        }
+        content.addView(code)
+        content.addView(tone)
+        // 卡片根改成 FrameLayout，只为叠一个角标；内容（卡通 + 代号 + 影调）
+        // 仍是原来的竖排 LinearLayout，尺寸、间距、点按/长按都不变。
+        val item = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                dp(130),
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(dp(4), 0, dp(4), 0) }
+            setOnClickListener { selectFilmLook(profile, fromPicker = true) }
+            setOnLongClickListener { toggleFilmFavorite(profile); true }
+        }
+        item.addView(content)
+        // 上一次用的卷：左上角“上次”小标。卡通 94dp 居中、卡片 130dp 宽，
+        // 两边各留 18dp 空隙，小标贴左上角、只压住卡通左上角一小块，
+        // 不盖缩略图主体；收藏 ★ 在下面的代号行，两处不叠。
+        // 2026-12-12 第二轮点评两处改：
+        // ①原来橙色实心 pill 比选中态还抢眼，改描边小标（半透明深底 +
+        //   1dp 橙边 + 橙字），橙色只留给选中态和快门当主角。
+        // ②每张卡都建角标 view（tag 标记），显隐由
+        //   refreshFilmSelectorStyles 按 recent 首位刷——原来只在建卡时
+        //   给上次那张加角标，换卷后不重建卡片，角标还留在旧卷上，
+        //   出现「上次在 G200、高亮居中却是 TRX」的对不上。
+        val badge = TextView(this).apply {
+            tag = RECENT_BADGE_TAG
+            text = "上次"
+            textSize = 10f
+            setTextColor(getColor(R.color.film_accent))
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#66000000"))
+                setStroke(dp(1), getColor(R.color.film_accent))
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                setMargins(dp(4), dp(4), 0, 0)
+            }
+            visibility =
+                if (recentIdInSelectorGroup() == profile.id) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+        }
+        item.addView(badge)
+        return Triple(code, tone, item)
+    }
+
+    /** 长按卡片切换收藏：提示 + 主行重排（收藏置顶）。 */
+    private fun toggleFilmFavorite(profile: FilmProfile) {
+        val nowFav = filmController.toggleFavorite(profile.id)
+        showMessage(
+            getString(
+                if (nowFav) R.string.film_favorite_added else R.string.film_favorite_removed,
+                profile.cameraCode,
+            ),
+        )
+        // 主行重排会重建卡片，先记下滚动位置，重建完恢复（不然会跳回行首）。
+        val scrollX = binding.filmSelector.scrollX
+        buildFilmSelector()
+        binding.filmSelector.post { binding.filmSelector.scrollTo(scrollX, 0) }
+    }
+
     /** 刷新选择器样式（v1.44.0）：选中代号琥珀色 + 1dp 细琥珀边框
      *  + 轻微提亮底（#1AFFFFFF = R.color.film_selected_bg）；
      *  未选中不再整卡大面积淡出（v1.43.0 的 0.45/0.45/0.6 看着像被禁用）——
      *  代号 0.85、影调 0.85、卡通 0.9，清楚可读，只是比选中那张安静一点。
-     *  v1.39.0：字号不再 14→16sp 变（选中会把卡片撑宽，整行左右窜）；
-     *  字号统一 14sp，选中只靠颜色区分（等宽字体加粗不改变宽度，不会窜）。
+     *  v1.39.0：字号不再随选中变（选中会把卡片撑宽，整行左右窜）；
+     *  字号统一（2026-12-12 卡片放大后 16sp），选中只靠颜色区分。
      *  v1.61.0：选中态减重——加粗去掉（橙字 + 提亮底 + 细边已经是三种强调，
      *  再加粗就是四种，全叠在一起太重），边框改半透明橙（#80F28B45），
      *  低存在感；未选中再提亮一档（代号 0.75→0.85、影调 0.7→0.85、
      *  卡通 0.85→0.9），不像禁用状态。 */
     private fun refreshFilmSelectorStyles(animate: Boolean) {
         val currentId = filmController.current.id
+        // 「上次」角标跟着 recent 首位走，换卷后立即挪到新卷上
+        // （2026-12-12 第二轮点评：原来角标只在建卡时定死，换卷后
+        // 还留在旧卷，和居中高亮对不上）。
+        val recentId = recentIdInSelectorGroup()
         for ((id, triple) in filmSelectorViews) {
             val (code, tone, item) = triple
             val selected = id == currentId
+            (item as? FrameLayout)?.findViewWithTag<View>(RECENT_BADGE_TAG)?.visibility =
+                if (id == recentId) View.VISIBLE else View.GONE
             if (animate) {
                 code.animate().alpha(if (selected) 1f else 0.85f).setDuration(150).start()
             } else {
                 code.alpha = if (selected) 1f else 0.85f
             }
             tone.alpha = if (selected) 1f else 0.85f
-            // 未选中卡片的卡通也跟着淡一点（child 0 永远是卡通 ImageView，
+            // 未选中卡片的卡通也跟着淡一点（根是 FrameLayout，child 0 是内容
+            // LinearLayout，它的 child 0 永远是卡通 ImageView，
             // 没有内置卡通时是默认占位图，不会误伤）。
-            ((item as? LinearLayout)?.getChildAt(0) as? ImageView)?.alpha =
+            (((item as? FrameLayout)?.getChildAt(0) as? LinearLayout)?.getChildAt(0) as? ImageView)?.alpha =
                 if (selected) 1f else 0.9f
-            code.textSize = 14f
+            code.textSize = 16f
             code.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
             code.setTextColor(
                 if (selected) getColor(R.color.film_accent) else getColor(R.color.film_text_primary),
@@ -2586,29 +2858,71 @@ open class MainActivity : AppCompatActivity(),
         }
     }
 
-    /** v1.3：「当前」按钮：把胶片选择行滚动到当前选中的那台相机（居中显示）。 */
-    private fun scrollFilmSelectorToCurrent() {
-        val triple = filmSelectorViews[filmController.current.id] ?: return
+    /**
+     * v1.3：「当前」按钮：把胶片选择行滚动到当前选中的那台相机（居中显示）。
+     * 2026-12-12：选择器打开时 preferRecent=true，默认定位到上次用的
+     * 胶片（recentLookIds 首位，就是带「上次」角标那张；没有记录就当前
+     * 这卷）——打开先选滤镜时，上次那卷直接在眼前，不用横滑找。
+     * 「当前」按钮和叠加挑相机仍定位当前这卷，不受影响。
+     * 2026-12-12 第二轮点评：打开定位改瞬时 scrollTo（原来 smoothScrollTo
+     * 在展开动画结束后才慢慢滑过去，截图时还停在半路/旧位置，看着像
+     * 没定位到「上次」）；选择器还没量好宽（刚 VISIBLE）时下一帧重试，
+     * 不拿 width=0 算错位置。
+     */
+    private fun scrollFilmSelectorToCurrent(preferRecent: Boolean = false) {
+        val targetId = if (preferRecent) {
+            recentIdInSelectorGroup() ?: filmController.current.id
+        } else {
+            filmController.current.id
+        }
+        val triple = filmSelectorViews[targetId]
+            ?: filmSelectorViews[filmController.current.id] ?: return
         val item = triple.third
         val scrollView = binding.filmSelector
+        if (scrollView.width == 0 || item.width == 0) {
+            if (scrollView.visibility == View.VISIBLE) {
+                scrollView.post { scrollFilmSelectorToCurrent(preferRecent) }
+            }
+            return
+        }
+        filmSelectorSpringAnimator?.cancel()
         val x = item.left - (scrollView.width - item.width) / 2
-        scrollView.smoothScrollTo(x.coerceAtLeast(0), 0)
+        if (preferRecent) {
+            scrollView.scrollTo(x.coerceAtLeast(0), 0)
+        } else {
+            scrollView.smoothScrollTo(x.coerceAtLeast(0), 0)
+        }
     }
 
     /**
      * v1.71.0 选择器吸附：手指停下后自动对齐到最近的卡片，不再半露。
      * 滚动停止的判断：每次滚动都把吸附任务往后推 120ms，连续滚动时
-     * 不会中途抢方向；只在选择器可见时吸附。吸附本身用 smoothScrollTo，
-     * 会再触发滚动事件、任务重排一次，到位后 x 不变就不再动。
-     * 「当前」按钮的居中滚动（scrollFilmSelectorToCurrent）和吸附不冲突：
-     * 吸附找的是离视口中心最近的卡片，居中后的当前卡片正是那张。
+     * 不会中途抢方向；只在选择器可见时吸附。
+     * 2026-12-12 吸附改弹簧（阻尼比 0.8、刚度 400 的物理积分，约
+     * 250ms 落定）：比 smoothScrollTo 的固定曲线更跟手，松手后顺着
+     * 惯性方向收。用户自己滑的吸附，落到新卡片时轻震一下
+     * （CLOCK_TICK）；程序滚动（打开定位、「当前」按钮）不震。
+     * 「当前」按钮的居中滚动和吸附不冲突：吸附找的是离视口中心最近
+     * 的卡片，居中后的当前卡片正是那张。
      */
     private val filmSelectorSnapRunnable = Runnable { snapFilmSelectorToNearestCard() }
+    private var filmSelectorSpringAnimator: ValueAnimator? = null
+    private var filmSelectorUserScrolled = false
+    private var lastSnappedFilmId: String? = null
 
     private fun setupFilmSelectorSnap() {
         binding.filmSelector.setOnScrollChangeListener { _, _, _, _, _ ->
             binding.filmSelector.removeCallbacks(filmSelectorSnapRunnable)
             binding.filmSelector.postDelayed(filmSelectorSnapRunnable, 120L)
+        }
+        // 区分用户横滑和程序滚动：只有手指滑过的吸附才震动；
+        // 手指按下时取消正在跑的弹簧吸附，手指说了算。
+        binding.filmSelector.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> filmSelectorSpringAnimator?.cancel()
+                MotionEvent.ACTION_MOVE -> filmSelectorUserScrolled = true
+            }
+            false
         }
     }
 
@@ -2630,7 +2944,61 @@ open class MainActivity : AppCompatActivity(),
         }
         val target = best ?: return
         val x = (target.left + target.width / 2 - scrollView.width / 2).coerceAtLeast(0)
-        if (x != scrollView.scrollX) scrollView.smoothScrollTo(x, 0)
+        val targetId = filmSelectorViews.entries
+            .firstOrNull { it.value.third == target }?.key
+        if (filmSelectorUserScrolled && targetId != null &&
+            targetId != lastSnappedFilmId
+        ) {
+            vibrateDevice()
+        }
+        if (targetId != null) lastSnappedFilmId = targetId
+        filmSelectorUserScrolled = false
+        if (x != scrollView.scrollX) springScrollFilmSelectorTo(x)
+    }
+
+    /**
+     * 弹簧滚动到目标 scrollX：x'' = -k(x-目标) - 2ζ√k·x'，
+     * k=400、ζ=0.8，半隐式欧拉积分（子步长 ≤1/240s 防数值发散）。
+     * 系统关了动画就直接到位。
+     */
+    private fun springScrollFilmSelectorTo(targetX: Int) {
+        val scrollView = binding.filmSelector
+        filmSelectorSpringAnimator?.cancel()
+        if (!areSystemAnimationsEnabled()) {
+            scrollView.scrollTo(targetX, 0)
+            return
+        }
+        var pos = scrollView.scrollX.toFloat()
+        var vel = 0f
+        var lastPlayTime = 0L
+        val stiffness = 400f
+        val damping = 2f * 0.8f * kotlin.math.sqrt(stiffness)
+        filmSelectorSpringAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 600
+            addUpdateListener { anim ->
+                val now = anim.currentPlayTime
+                var dt = (now - lastPlayTime) / 1000f
+                lastPlayTime = now
+                if (dt <= 0f) return@addUpdateListener
+                if (dt > 0.05f) dt = 0.05f
+                val steps = (dt * 240).toInt().coerceAtLeast(1)
+                val h = dt / steps
+                repeat(steps) {
+                    val accel = -stiffness * (pos - targetX) - damping * vel
+                    vel += accel * h
+                    pos += vel * h
+                }
+                if (kotlin.math.abs(pos - targetX) < 0.5f &&
+                    kotlin.math.abs(vel) < 10f
+                ) {
+                    scrollView.scrollTo(targetX, 0)
+                    anim.cancel()
+                } else {
+                    scrollView.scrollTo(pos.roundToInt().coerceAtLeast(0), 0)
+                }
+            }
+            start()
+        }
     }
 
     /**
@@ -2639,7 +3007,21 @@ open class MainActivity : AppCompatActivity(),
      * 直到关掉再打开自动、或场景类别变了才恢复。
      * v1.16.0：换相机时做交叉淡入淡出（B 方案），不再直接跳变。
      */
-    private fun selectFilmLook(profile: FilmProfile, fromAuto: Boolean = false) {
+    private fun selectFilmLook(profile: FilmProfile, fromAuto: Boolean = false, fromPicker: Boolean = false) {
+        if (isFilmPickPending) {
+            // 挑选时只有选择器里的卡片点按才算数：自动选机和左右滑动先不响应，
+            // 等用户选了一卷再说。
+            if (!fromPicker) return
+            // 点的正是当前这台：不用换机，选好直接出预览。
+            if (filmController.current == profile) {
+                // 当前就是 GOLD 时也要套默认闪光（applyFilmLook 不会跑）。
+                applyCameraFlashDefault(profile)
+                finishFilmPick()
+                return
+            }
+            // 点了另一台：先把挑选界面收掉，再正常切机（下面走 crossfade）。
+            finishFilmPick()
+        }
         if (isOverlayPicking) {
             // v1.32.0 叠加挑相机：不切主相机，只记叠加，收起选择器回盘。
             // 画面实时变成「这台相机的影调 + 调色盘」，成片也一样。
@@ -2803,60 +3185,96 @@ open class MainActivity : AppCompatActivity(),
         if (!filmController.select(profile)) return
         if (!fromAuto) autoCameraOverridden = true
         refreshFilmSelectorStyles(animate = true)
+        // 2026-12-12：参数行第一颗 chip 显示当前胶片代号，换胶片时同步。
+        refreshFilmParamEntries()
+        applyCameraFlashDefault(profile)
         applyFilmPreview()
     }
 
-    // ==================== v1.19.0 原画模式 / 相机模式 ====================
+    /**
+     * GOLD 一次性默认闪光（2026-12-13）：选中 defaultFlash 的相机时
+     * 闪光灯默认开（一次性相机的 look 一半靠真闪光），切走恢复选中前
+     * 的状态。[flashModeBeforeCameraDefault] 记选中前的模式，只在
+     * 第一次进 GOLD 时记（连选 GOLD 不覆盖）；用户在 GOLD 上手动拨
+     * 闪光按钮时清掉记忆（尊重手动选择，切走不再恢复）。
+     * 自动选机不会选到 GOLD（AutoMode 名单里没有），不用管 fromAuto。
+     */
+    private var flashModeBeforeCameraDefault: Int? = null
 
-    /** 模式行点按（三段）：原画 = 进原画（收起选择器、隐藏参数行）；
-     * 相机 / AI = 切到该模式并展开选择器；已经在该模式里再点 = 展开/收起切换。
-     * AI 模式在这些地方的行为和相机模式一致。 */
-    private fun initFilmModePicker() {
-        binding.filmModeOriginal.setOnClickListener { setFilmMode(FilmMode.ORIGINAL) }
-        binding.filmModeCamera.setOnClickListener {
-            if (filmController.mode != FilmMode.CAMERA) {
-                // 原画 / AI → 相机模式：切回来并展开选择器
-                setFilmMode(FilmMode.CAMERA)
-            } else {
-                // 相机模式里再点 = 展开/收起切换
-                isCameraSelectorExpanded = !isCameraSelectorExpanded
-                refreshFilmModeUI()
+    private fun applyCameraFlashDefault(profile: FilmProfile) {
+        if (profile.defaultFlash) {
+            if (flashModeBeforeCameraDefault == null && camConfig.isFlashAvailable) {
+                flashModeBeforeCameraDefault = camConfig.flashMode
+                if (camConfig.flashMode != ImageCapture.FLASH_MODE_ON) {
+                    camConfig.flashMode = ImageCapture.FLASH_MODE_ON
+                    updateFilmFlashButton()
+                }
             }
-        }
-        binding.filmModeAi.setOnClickListener {
-            if (filmController.mode != FilmMode.AI) {
-                // 原画 / 相机 → AI 模式：切过去（选择器在 AI 模式下不显示）。
-                setFilmMode(FilmMode.AI)
-            }
-            // AI 模式里再点 AI 药丸 = 什么都不做（没有选择器可展开/收起）。
+        } else {
+            restoreFlashAfterCameraDefault()
         }
     }
 
-    /** 切拍摄模式。进原画/AI 时自动模式已关（FilmController 里处理）；
-     * 切回相机模式时不自动开。切模式时叠加挑相机状态清掉（选择器回到正常模式，
-     * 点相机 = 切主相机）。进 AI 模式时若没开「保留底片」，自动帮用户打开
-     * 并持久化（AI 修图要拿底片重渲染，没底片跑不了；设置行下次打开时
-     * 会跟着显示已开启）。正在跑 AI 分析时切模式 = 取消这次分析。 */
+    /** 离开 GOLD（换相机/切原画）时恢复闪光到选中 GOLD 之前的状态。 */
+    private fun restoreFlashAfterCameraDefault() {
+        val before = flashModeBeforeCameraDefault ?: return
+        flashModeBeforeCameraDefault = null
+        if (camConfig.flashMode != before) {
+            camConfig.flashMode = before
+            updateFilmFlashButton()
+        }
+    }
+
+    // ==================== v1.19.0 原画模式 / 胶片模式 ====================
+
+    /** 模式行点按（两段；AI 模式 2026-12-11 已删）：原画 = 进原画（收起选择器、
+     * 隐藏参数行）；相机 = 切到胶片模式并展开选择器；已经在胶片模式里再点 =
+     * 展开/收起切换。 */
+    private fun initFilmModePicker() {
+        binding.filmModeOriginal.setOnClickListener { setFilmMode(FilmMode.ORIGINAL) }
+        binding.filmModeCamera.setOnClickListener { onModeSegmentClicked(FilmMode.FILM) }
+        binding.filmModeDevice.setOnClickListener { onModeSegmentClicked(FilmMode.DEVICE) }
+    }
+
+    /** 三段模式点按：点别的段 = 切模式；已在胶片/相机段再点 = 选择器
+     * 展开/收起切换，挑选时不让收起（必须选一张或切走）。 */
+    private fun onModeSegmentClicked(target: FilmMode) {
+        if (filmController.mode != target) {
+            setFilmMode(target)
+        } else if (!isFilmPickPending) {
+            isCameraSelectorExpanded = !isCameraSelectorExpanded
+            refreshFilmModeUI()
+        }
+    }
+
+    /** 切拍摄模式。进原画时自动模式已关（FilmController 里处理）；
+     * 切回胶片模式时不自动开。切模式时叠加挑相机状态清掉（选择器回到正常模式，
+     * 点相机 = 切主相机）。 */
     private fun setFilmMode(mode: FilmMode) {
         if (filmController.mode == mode) return
-        // 正在分析时切模式 = 取消这次分析（收覆盖层、解锁快门、丢掉迟到的结果）。
-        if (aiAnalyzing) cancelAiAnalyzing()
+        // 镜头面板只在原画模式有，切模式先收起，别让它浮在胶片模式上。
+        lensSheet?.dismiss()
         isOverlayPicking = false
         filmController.setFilmMode(mode)
-        if (mode == FilmMode.ORIGINAL || mode == FilmMode.AI) {
-            // 原画 / AI 都不上胶片：选择器收起，自动选机/自动曝光的临时状态清掉
-            // （AI 模式也没有胶片可自动选）。
+        if (mode == FilmMode.ORIGINAL) {
+            // 离开相机模式：GOLD 的默认闪光恢复成选中前的状态。
+            restoreFlashAfterCameraDefault()
+            // 原画不上胶片：选择器收起，自动选机/自动曝光的临时状态清掉。
             isCameraSelectorExpanded = false
+            isFilmPickPending = false
             autoCameraOverridden = false
             autoExposureOverridden = false
             pendingAutoCameraId = null
             autoReason = null
         } else {
+            // 进胶片先选卷、进相机先选台（每次都选，不记住上次直接进预览）。
+            // 切到胶片模式同样恢复 GOLD 默认闪光（闪光默认只在相机模式
+            // 选中 GOLD 时成立，选台时 applyCameraFlashDefault 再套）。
+            if (mode == FilmMode.FILM) restoreFlashAfterCameraDefault()
             isCameraSelectorExpanded = true
-        }
-        if (mode == FilmMode.AI && !filmController.keepOriginal) {
-            filmController.setKeepOriginal(true)
-            showMessage(R.string.ai_keep_original_auto)
+            isFilmPickPending = true
+            // 选择器内容换成本组（胶片 10 卷 / 相机 4 台）。
+            buildFilmSelector()
         }
         refreshFilmModeUI(animateTransition = true)
         refreshFilmParamEntries()
@@ -2864,405 +3282,146 @@ open class MainActivity : AppCompatActivity(),
         applyFilmPreview()
     }
 
-    // ==================== v1.72.0 AI 风格选择 ====================
-
-    /** AI 模式取景框下方的风格选择：暖调 / 冷调 / 鲜艳三个 pill 按钮。
-     * 风格 = 换模型（单个模型口味训死在权重里，指挥不了），强度滑杆与风格正交。
-     * 自然是默认（内置模型，不下载）；再点已选中的按钮回到自然。 */
-    private fun initAiStylePicker() {
-        binding.aiStyleWarm.setOnClickListener { selectAiStyle(AiStyle.WARM) }
-        binding.aiStyleCool.setOnClickListener { selectAiStyle(AiStyle.COOL) }
-        binding.aiStyleVivid.setOnClickListener { selectAiStyle(AiStyle.VIVID) }
-        refreshAiStyleUI()
-    }
-
-    /** 点一个风格：分析进行中（快门锁定）不响应；正在下载别的风格也不响应。 */
-    private fun selectAiStyle(style: AiStyle) {
-        if (aiAnalyzing) return
-        if (downloadingStyle != null) return
-        val current = filmController.aiStyle
-        if (style == current) {
-            // 再点已选中的按钮 = 回到自然（默认）。
-            setAiStyle(AiStyle.NATURAL)
-            return
-        }
-        if (style != AiStyle.NATURAL &&
-            AiModelUpdate.styleModelFile(this, style.id) == null
-        ) {
-            // 首次选用：后台下载风格模型（2MB，SHA-256 校验），下好再切过去；
-            // 下载中按钮显示“下载中…”并禁用，失败弹一次 toast、留在原风格。
-            downloadingStyle = style
-            refreshAiStyleUI()
-            AiModelUpdate.downloadStyle(this, style.id) { ok ->
-                downloadingStyle = null
-                if (ok) {
-                    setAiStyle(style)
-                } else {
-                    Toast.makeText(
-                        this, R.string.ai_style_download_failed, Toast.LENGTH_SHORT
-                    ).show()
-                    refreshAiStyleUI()
-                }
-            }
-            return
-        }
-        setAiStyle(style)
-    }
-
-    /** 切风格并持久化：丢掉旧 session，下次修图按新风格重建
-     * （ORT 建 session 约 0.2 秒，不在主线程现建，等下次修图时懒加载）。 */
-    private fun setAiStyle(style: AiStyle) {
-        filmController.aiStyle = style
-        AiLutRetouch.invalidateSession()
-        refreshAiStyleUI()
-    }
-
-    /** 刷三个按钮的选中态 + 当前风格行 + 下载中状态。
-     * 选中 = 强调橙填充 + 白字；未选中 = 控件底 + 主文字色。
-     * 容器 GONE 时刷了也没事（不可见）。 */
-    private fun refreshAiStyleUI() {
-        val current = filmController.aiStyle
-        val downloading = downloadingStyle
-        refreshAiStyleButton(
-            binding.aiStyleWarm, binding.aiStyleWarmText,
-            AiStyle.WARM, current, downloading,
-        )
-        refreshAiStyleButton(
-            binding.aiStyleCool, binding.aiStyleCoolText,
-            AiStyle.COOL, current, downloading,
-        )
-        refreshAiStyleButton(
-            binding.aiStyleVivid, binding.aiStyleVividText,
-            AiStyle.VIVID, current, downloading,
-        )
-        binding.aiStyleCurrent.text = getString(R.string.ai_style_current, current.label)
-    }
-
-    private fun refreshAiStyleButton(
-        button: View,
-        text: TextView,
-        style: AiStyle,
-        current: AiStyle,
-        downloading: AiStyle?,
-    ) {
-        val selected = style == current
-        button.setBackgroundResource(
-            if (selected) R.drawable.ai_style_button_selected_bg
-            else R.drawable.ai_style_button_bg,
-        )
-        if (downloading == style) {
-            text.text = getString(R.string.ai_style_downloading)
-            text.setTextColor(getColor(R.color.film_text_primary))
-            button.isClickable = false
+    /**
+     * 2026-12-11 胶片模式先选滤镜：挑选时预览框不显示画面（PreviewView INVISIBLE，
+     * 布局不动、药丸还在原位）、影调浮层藏起、快门行和参数行藏起，只留药丸 +
+     * 提示 + 选择器；选好后全部恢复。filmCrossfade 不动（交叉淡入淡出自己管，
+     * 平时就是 GONE）。
+     */
+    private fun refreshFilmPickUI() {
+        val picking = isFilmPickPending && filmController.mode != FilmMode.ORIGINAL
+        binding.preview.visibility = if (picking) View.INVISIBLE else View.VISIBLE
+        binding.filmTint.visibility = if (picking) View.GONE else View.VISIBLE
+        binding.filmTempTint.visibility = if (picking) View.GONE else View.VISIBLE
+        binding.filmExpTint.visibility = if (picking) View.GONE else View.VISIBLE
+        binding.filmVignette.visibility = if (picking) View.GONE else View.VISIBLE
+        binding.filmGrain.visibility = if (picking) View.GONE else View.VISIBLE
+        binding.filmParamBar.visibility =
+            if (filmController.mode != FilmMode.ORIGINAL && !picking) View.VISIBLE else View.GONE
+        binding.threeButtons.visibility = if (picking) View.INVISIBLE else View.VISIBLE
+        // 2026-12-11：这里用 INVISIBLE 不用 GONE，理由同 repositionTabLayout
+        // （GONE 会丢掉 layout_above 锚点，选择器掉到顶部压住药丸）。
+        binding.filmPickPrompt.visibility = if (picking) View.VISIBLE else View.GONE
+        // 2026-12-12 截图点评：挑选时黑屏上还留着九宫格/构图框和焦段条，
+        // 看着像相机故障——挑选时一起藏掉，选完按设置开关恢复
+        // （恢复条件和 updateCropFrame 里一致）。
+        if (picking) {
+            binding.cropFrame.visibility = View.INVISIBLE
+            binding.filmFocalRow.visibility = View.INVISIBLE
         } else {
-            text.text = getString(
-                when (style) {
-                    AiStyle.WARM -> R.string.ai_style_warm
-                    AiStyle.COOL -> R.string.ai_style_cool
-                    AiStyle.VIVID -> R.string.ai_style_vivid
-                    AiStyle.NATURAL -> R.string.ai_style_label
-                },
-            )
-            text.setTextColor(
-                if (selected) getColor(android.R.color.white)
-                else getColor(R.color.film_text_primary),
-            )
-            button.isClickable = true
+            binding.cropFrame.visibility =
+                if (filmController.cropFrameEnabled ||
+                    camConfig.gridType != CamConfig.GridType.NONE
+                ) View.VISIBLE else View.GONE
+            binding.filmFocalRow.visibility = View.VISIBLE
         }
-    }
-
-    /** AI 分析动画的状态：分析期间快门锁定（按钮禁用；音量键快门走
-     * captureButton.performClick，处理里本来就要求 captureButton.isEnabled，
-     * 所以也被拦住），模式切换或按返回可取消（cancelAiAnalyzing）。 */
-    private var aiAnalyzing = false
-    private var aiAnalyzingPhotoId: Long = -1L
-    /** 正在后台下载的风格模型（v1.72.0）：下载中对应的按钮显示“下载中…”并禁用，
-     * 别的风格按钮也不响应，等下载完（成功或失败）再恢复。 */
-    private var downloadingStyle: AiStyle? = null
-    /** 分析期间点覆盖层给轻提示的上次时间（节流，别连点连弹 toast）。 */
-    private var lastAiBusyToastAt = 0L
-    private var aiAnalyzingOverlay: ViewGroup? = null
-    private var aiAnalyzingBitmap: Bitmap? = null
-    private var aiAnalyzingText: TextView? = null
-    private var aiAnalyzingDots: Runnable? = null
-
-    /** 分析期间按返回 = 取消这次分析，不退出拍摄页。 */
-    private val aiAnalyzingBackCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() {
-            cancelAiAnalyzing()
-        }
-    }
-
-    /** AiRetouchFlow 的分析回调：收起全屏分析覆盖层、解锁快门。 */
-    private val aiAnalyzingListener = object : AiRetouchFlow.AnalyzingListener {
-        override fun onCompareReady() {
-            // 对比框马上弹：先收覆盖层（和弹框在同一帧里，不闪）。
-            dismissAiAnalyzingOverlay()
-        }
-
-        override fun onFailed() {
-            dismissAiAnalyzingOverlay()
-        }
-    }
-
-    /** AI 模式拍完：成片已落盘、记录已入库，自动跑 AI 修图。
-     * 非 AI 模式直接返回。ImageCapturer.onImageSaverSuccess 里调。
-     * 有底片时先全屏显示分析动画并锁快门（照片从取景框放大到全屏），
-     * 再进 AiRetouchFlow.start；对比框出现/失败时流程回调收起
-     * 覆盖层、解锁快门。没底片时不显示动画，直接跑流程（流程会 toast 失败）。 */
-    fun onCaptureSaved() {
-        if (filmController.mode != FilmMode.AI) return
-        thumbnailLoaderExecutor.executeIfAlive {
-            val photo = AlbumRepository.latestPhoto(applicationContext) ?: return@executeIfAlive
-            mainExecutor.execute {
-                if (!isStarted) return@execute
-                val hasNegative = photo.origFilePath?.let { File(it).exists() } == true
-                if (hasNegative) {
-                    showAiAnalyzingOverlay(photo)
-                }
-                AiRetouchFlow.start(
-                    this, photo,
-                    onApplied = { updateThumbnailFromAlbum() },
-                    listener = if (hasNegative) aiAnalyzingListener else null,
-                )
+        // 2026-12-12 截图点评：挑选时快门行 INVISIBLE 还占着高，卡片悬在
+        // 中间、下半屏空着——容器负 margin 下移 96dp 靠近拇指区
+        // （选择器底距屏底约 92dp）；选完恢复 0，回到拍摄位置。
+        // 只动 margin 不动锚点，layout_above 关系不变。
+        (binding.filmModeContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            val target = if (picking) -dp(96) else 0
+            if (it.bottomMargin != target) {
+                it.bottomMargin = target
+                binding.filmModeContainer.layoutParams = it
             }
         }
+        ensurePreviewClearsBottomStack()
     }
 
     /**
-     * 全屏 AI 分析动画：照片从取景预览框的位置放大铺满全屏（约 350ms），
-     * 上面飘彩色波动光晕 + 一道亮带，底部写“AI 正在修图中…”（省略号循环）。
-     * 覆盖层用 ≤1024px 的下采样图，别再开 50MB 大图。
-     * 同时锁快门：captureButton 禁用（音量键快门走 performClick，也被拦住）。
+     * 2026-12-13 重叠守卫：焦段条锚在取景框底部（preview_container 内），
+     * 参数行/调色盘锚在底部控件栈（RelativeLayout 的 layout_above 链），
+     * 两套锚点之间没有约束关系。底部栈变高（选择器卡片放大、参数行改
+     * 48dp chip）或屏幕较矮时，栈顶会压进取景框底部遮住焦段条。
+     * XML 侧已把选择器 marginBottom 收回恢复原总高；这里再兜底：布局后
+     * 实测栈顶与取景框底边，若重叠就给 mainFrame 加等量 bottomMargin，
+     * 取景框按 3:4 比例在剩余空间内收缩（预览流分辨率不变），保证任何
+     * 屏幕上参数行/调色盘都不压焦段条。margin 只增不减，避免来回跳；
+     * 正常屏幕上不触发。挑选时参数行藏起、预览不可见，直接跳过。
      */
-    private fun showAiAnalyzingOverlay(photo: Photo) {
-        dismissAiAnalyzingOverlay()
-        val bmp = ThumbnailLoader.decodeSampled(photo.filePath, 1024, 1024) ?: return
-        val decor = window.decorView as? ViewGroup ?: run {
-            bmp.recycle()
-            return
-        }
-        val overlayW = decor.width.takeIf { it > 0 }
-            ?: resources.displayMetrics.widthPixels
-        val overlayH = decor.height.takeIf { it > 0 }
-            ?: resources.displayMetrics.heightPixels
-        val previewRect = Rect()
-        val gotRect = previewView.getGlobalVisibleRect(previewRect)
-        aiAnalyzingPhotoId = photo.id
-        aiAnalyzing = true
-        aiAnalyzingBackCallback.isEnabled = true
-        captureButton.isEnabled = false
-        captureButton.alpha = 0.4f
-
-        val overlay = FrameLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            setBackgroundColor(Color.BLACK)
-            // 挡住底下的拍摄界面，别让触摸漏下去点到快门/模式药丸。
-            isClickable = true
-            // 分析期间快门禁用 + 覆盖层挡着，点屏幕本来是完全没反应
-            // （像按钮坏了）：点一下给个轻提示，1.5 秒内只弹一次。
-            setOnClickListener {
-                val now = SystemClock.uptimeMillis()
-                if (now - lastAiBusyToastAt > 1500L) {
-                    lastAiBusyToastAt = now
-                    Toast.makeText(this@MainActivity, R.string.ai_busy, Toast.LENGTH_SHORT)
-                        .show()
+    private fun ensurePreviewClearsBottomStack() {
+        binding.root.post {
+            val stackTopView = when {
+                binding.filmParamBar.visibility == View.VISIBLE -> binding.filmParamBar
+                binding.filmPalette.visibility == View.VISIBLE -> binding.filmPalette
+                else -> return@post
+            }
+            if (binding.preview.visibility != View.VISIBLE) return@post
+            val previewLoc = IntArray(2)
+            binding.preview.getLocationOnScreen(previewLoc)
+            val stackLoc = IntArray(2)
+            stackTopView.getLocationOnScreen(stackLoc)
+            val previewBottom = previewLoc[1] + binding.preview.height
+            val overlap = previewBottom + dp(4) - stackLoc[1]
+            if (overlap > 0) {
+                (mainFrame.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                    it.bottomMargin += overlap
+                    mainFrame.layoutParams = it
                 }
             }
         }
-        val photoView = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-            // FIT_CENTER：整张照片完整显示。之前 CENTER_CROP 是错的——
-            // 照片 3:4、屏幕约 20:9，铺满屏幕要把照片左右各裁掉约 40%。
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageBitmap(bmp)
-        }
-        val waves = AiAnalyzingView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-            alpha = 0f
-        }
-        val density = resources.displayMetrics.density
-        val textView = TextView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ).apply {
-                bottomMargin = (64 * density).toInt()
-            }
-            text = getString(R.string.ai_analyzing)
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            val pad = (12 * density).toInt()
-            setPadding(pad, (8 * density).toInt(), pad, (8 * density).toInt())
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 20 * density
-                setColor(Color.argb(0x99, 0, 0, 0))
-            }
-            alpha = 0f
-        }
-        // v1.71.0：文案定宽——省略号 0→3 循环时 pill 宽度跟着伸缩，看着像
-        // 轻微抖动；按最长文案（“AI 正在修图中”+ 3 个省略号）量好最小宽，
-        // 文字居中，宽度不再变。
-        textView.minWidth =
-            (textView.paint.measureText(getString(R.string.ai_analyzing) + "………") +
-                24 * density).toInt()
-        textView.gravity = Gravity.CENTER
-        overlay.addView(photoView)
-        overlay.addView(waves)
-        overlay.addView(textView)
-        decor.addView(overlay)
-        aiAnalyzingOverlay = overlay
-        aiAnalyzingBitmap = bmp
-        aiAnalyzingText = textView
-
-        // 过渡动画：照片从取景框的位置放大到全屏（约 350ms），波动和文案随后淡入。
-        // 关键是按 FIT_CENTER 下照片最终显示的区域算：取景框和照片是同一拍摄
-        // 比例（3:4），所以宽高用同一个缩放，动画全程不变形，起帧和取景框
-        // 里的画面完全重合。之前是按整个 view 的宽高分别算 scaleX/scaleY
-        // （约 0.94 和 0.56），起帧照片被竖向压扁，和取景画面对不上。
-        if (gotRect && !previewRect.isEmpty) {
-            val bmpAspect = bmp.height.toFloat() / bmp.width.toFloat() // 高/宽
-            val endW: Float
-            val endH: Float
-            if (overlayW * bmpAspect <= overlayH) {
-                endW = overlayW.toFloat()
-                endH = overlayW * bmpAspect
-            } else {
-                endH = overlayH.toFloat()
-                endW = overlayH / bmpAspect
-            }
-            val centerX = previewRect.exactCenterX()
-            val centerY = previewRect.exactCenterY()
-            val scale0 = minOf(
-                previewRect.width().toFloat() / endW,
-                previewRect.height().toFloat() / endH,
-            )
-            // 支点放在 view 中心（= 照片显示区域的中心），再整体平移到取景框中心。
-            photoView.pivotX = overlayW / 2f
-            photoView.pivotY = overlayH / 2f
-            photoView.scaleX = scale0
-            photoView.scaleY = scale0
-            photoView.translationX = centerX - overlayW / 2f
-            photoView.translationY = centerY - overlayH / 2f
-            photoView.animate()
-                .scaleX(1f).scaleY(1f)
-                .translationX(0f).translationY(0f)
-                .setDuration(350L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        }
-        waves.animate().alpha(1f).setStartDelay(120L).setDuration(300L).start()
-        textView.animate().alpha(1f).setStartDelay(120L).setDuration(300L).start()
-
-        // 文案省略号循环：AI 正在修图中 / … / …… / ………
-        val baseText = getString(R.string.ai_analyzing)
-        val dots = object : Runnable {
-            var count = 0
-            override fun run() {
-                val view = aiAnalyzingText ?: return
-                count = (count + 1) % 4
-                view.text = baseText + "…".repeat(count)
-                view.postDelayed(this, 450L)
-            }
-        }
-        aiAnalyzingDots = dots
-        textView.postDelayed(dots, 450L)
     }
 
-    /** 收起全屏分析动画、解锁快门（对比框出现/失败/取消/切模式/按返回/销毁时调）。 */
-    private fun dismissAiAnalyzingOverlay() {
-        aiAnalyzingDots?.let { aiAnalyzingText?.removeCallbacks(it) }
-        aiAnalyzingDots = null
-        aiAnalyzingText = null
-        val overlay = aiAnalyzingOverlay
-        aiAnalyzingOverlay = null
-        overlay?.let { (window.decorView as? ViewGroup)?.removeView(it) }
-        aiAnalyzingBitmap?.recycle()
-        aiAnalyzingBitmap = null
-        aiAnalyzing = false
-        aiAnalyzingPhotoId = -1L
-        aiAnalyzingBackCallback.isEnabled = false
-        if (::captureButton.isInitialized) {
-            captureButton.isEnabled = true
-            captureButton.alpha = 1f
-        }
+    /** 挑选完成（用户在选择器里点了一卷）：恢复预览/快门/参数行，再正常切机。 */
+    private fun finishFilmPick() {
+        isFilmPickPending = false
+        refreshFilmPickUI()
     }
 
-    /** 取消正在跑的 AI 分析：置标志位丢弃迟到的结果、收覆盖层、解锁快门。 */
-    private fun cancelAiAnalyzing() {
-        if (!aiAnalyzing) return
-        val photoId = aiAnalyzingPhotoId
-        if (photoId >= 0) AiRetouchFlow.cancel(photoId)
-        dismissAiAnalyzingOverlay()
-    }
-
-    /** 按当前模式刷新底部：模式行高亮、选择器显隐、参数行显隐、调色盘显隐。
+    /** 刷新模式 UI（模式行、参数行、选择器显隐）。
      * animateTransition=true 时调色盘/选择器走切换动画（v1.27.0），否则直接显隐。 */
     private fun refreshFilmModeUI(animateTransition: Boolean = false) {
         val mode = filmController.mode
         val original = mode == FilmMode.ORIGINAL
+        // 2026-12-11：挑选状态先定好预览/快门/参数行/提示的显隐（动画分支里也一样）。
+        refreshFilmPickUI()
         // 模式药丸（v1.43.0）：iOS 分段控件式选中态——选中那段是 #292A2D 胶囊底 +
         // 琥珀橙字，未选中是灰字；下划线已去掉。背景用 film_capsule_active/inactive_bg。
-        // v1.69.0：三段（原画 / 相机 / AI），选中态同一套。
+        // v1.69.0：三段（原画 / 相机 / AI），选中态同一套；AI 段 2026-12-11 已删，现为两段。
         setFilmModePillSegment(
             binding.filmModeOriginal, binding.filmModeOriginalText,
             selected = mode == FilmMode.ORIGINAL,
         )
         setFilmModePillSegment(
             binding.filmModeCamera, binding.filmModeCameraText,
-            selected = mode == FilmMode.CAMERA,
+            selected = mode == FilmMode.FILM,
         )
         setFilmModePillSegment(
-            binding.filmModeAi, binding.filmModeAiText,
-            selected = mode == FilmMode.AI,
+            binding.filmModeDevice, binding.filmModeDeviceText,
+            selected = mode == FilmMode.DEVICE,
         )
-        // 参数行：只有相机模式显示——色温/曝光/自动都是胶片管线的，
-        // 原画和 AI 都不上管线（AI 模式成片就是无滤镜原片，取景也不加色罩，
-        // 所见即所得；滑条留着会让取景和成片对不上）。
-        binding.filmParamBar.visibility =
-            if (mode == FilmMode.CAMERA) View.VISIBLE else View.GONE
+        // 参数行显隐由 refreshFilmPickUI 管（胶片模式且不在挑选时才显示）。
         if (animateTransition) {
             animateModeTransition(mode)
             return
         }
-        // 选择器：只有相机模式且展开时才显示（AI 模式不上胶片，不显示）
+        // 选择器：只有胶片模式且展开时才显示（挑选时一定展开）
         binding.filmSelector.visibility =
-            if (mode == FilmMode.CAMERA && isCameraSelectorExpanded) View.VISIBLE else View.GONE
+            if (mode != FilmMode.ORIGINAL && (isCameraSelectorExpanded || isFilmPickPending)) View.VISIBLE else View.GONE
         // 调色盘：只在原画模式显示
         binding.filmPalette.visibility = if (original) View.VISIBLE else View.GONE
         if (original) refreshPaletteUI()
-        // AI 风格选择：只在 AI 模式显示（选择器和参数行都藏了，空地方就放它）。
-        binding.aiStyleContainer.visibility =
-            if (mode == FilmMode.AI) View.VISIBLE else View.GONE
-        if (mode == FilmMode.AI) refreshAiStyleUI()
-        // 刚展开时选择器还没量好宽，滚动推到下一帧布局后
-        if (mode == FilmMode.CAMERA && isCameraSelectorExpanded) {
+        // 刚展开时选择器还没量好宽，滚动推到下一帧布局后。
+        // 2026-12-12：打开默认定位到上次用的胶片（preferRecent）。
+        if (mode != FilmMode.ORIGINAL && (isCameraSelectorExpanded || isFilmPickPending)) {
             binding.filmSelector.post {
-                scrollFilmSelectorToCurrent()
+                scrollFilmSelectorToCurrent(preferRecent = true)
                 // v1.65.0：指示器也等量好宽再落到当前卡片上（不然还停在旧位置）。
                 moveSelectorIndicator(animate = false)
             }
         }
     }
 
-    /** 模式药丸一段的选中态：选中 = 胶囊亮底 + 琥珀橙字，未选中 = 灰字。 */
+    /** 模式药丸一段的选中态：选中 = 胶囊亮底 + 琥珀橙字，未选中 = 80% 白字。
+     * 2026-12-12 截图点评：未选中原来是次级灰 #929292，压在亮画面上看不清；
+     * 药丸外框本身是 50% 黑底（film_focal_row_bg），配 80% 白任何画面都读得清。 */
     private fun setFilmModePillSegment(segment: View, text: TextView, selected: Boolean) {
         segment.setBackgroundResource(
             if (selected) R.drawable.film_capsule_active_bg
             else R.drawable.film_capsule_inactive_bg,
         )
-        text.setTextColor(if (selected) getColor(R.color.film_accent) else getColor(R.color.film_text_secondary))
+        text.setTextColor(if (selected) getColor(R.color.film_accent) else getColor(R.color.film_text_unselected))
     }
 
     /**
@@ -3283,60 +3442,46 @@ open class MainActivity : AppCompatActivity(),
     private fun animateModeTransition(toMode: FilmMode) {
         val palette = binding.filmPalette
         val selector = binding.filmSelector
-        val styleBox = binding.aiStyleContainer
         palette.animate().cancel()
         selector.animate().cancel()
-        styleBox.animate().cancel()
 
         if (toMode == FilmMode.ORIGINAL) {
-            // 相机 / AI → 原画：先让容器里的视图（选择器或风格选择）缩回
-            // 对应的模式按钮，等它 GONE、容器缩回去以后，调色盘再原地弹出来
-            // （直接落在原位，不先跑预览框那边再掉回来）。
-            // 容器里同时只会有一个视图可见（相机模式只有选择器，
-            // AI 模式只有风格选择），所以不用数着等两个。
+            // 相机 → 原画：先让选择器缩回相机按钮，等它 GONE、容器缩回去以后，
+            // 调色盘再原地弹出来（直接落在原位，不先跑预览框那边再掉回来）。
             refreshPaletteUI()
             if (selector.visibility == View.VISIBLE) {
-                collapseModeView(selector, binding.filmModeCameraText) {
-                    expandModeView(palette, null) {}
+                // 收回锚点按来路：从相机模式来就缩回「相机」段，胶片缩回「胶片」段
+                // （进原画时 current 还保留着来路那组的档案）。
+                val anchor = if (filmController.current.isDevice) {
+                    binding.filmModeDeviceText
+                } else {
+                    binding.filmModeCameraText
                 }
-            } else if (styleBox.visibility == View.VISIBLE) {
-                collapseModeView(styleBox, binding.filmModeAiText) {
+                collapseModeView(selector, anchor) {
                     expandModeView(palette, null) {}
                 }
             } else {
                 expandModeView(palette, null) {}
             }
-        } else if (toMode == FilmMode.CAMERA) {
-            // 原画 / AI → 相机：调色盘原地缩回去；从 AI 过来时先让风格选择
-            // 缩回 AI 按钮，等它 GONE、容器缩回去以后，选择器再从相机按钮里
-            // 弹出来（同时展开会先高后低、跳一下，见 v1.30.0）。
-            if (palette.visibility == View.VISIBLE) collapseModeView(palette, null)
-            if (styleBox.visibility == View.VISIBLE) {
-                collapseModeView(styleBox, binding.filmModeAiText) {
-                    if (selector.visibility != View.VISIBLE) {
-                        expandModeView(selector, binding.filmModeCameraText) {
-                            scrollFilmSelectorToCurrent()
-                        }
-                    }
-                }
-            } else if (selector.visibility != View.VISIBLE) {
-                expandModeView(selector, binding.filmModeCameraText) {
-                    scrollFilmSelectorToCurrent()
-                }
-            }
         } else {
-            // → AI：调色盘（如果在）原地缩回去，选择器（如果在）缩回 AI 按钮；
-            // 等选择器 GONE、容器缩回去以后，风格选择再从 AI 按钮里弹出来
-            // （同时展开会先高后低、跳一下，见 v1.30.0）。
+            // 原画 → 胶片/相机：调色盘原地缩回去，选择器再从对应段里弹出来。
+            // 胶片 ↔ 相机：选择器本来就开着，内容已在 setFilmMode 里换成本组，
+            // 不收不弹，直接定位（不黑屏、不跳）。
             if (palette.visibility == View.VISIBLE) collapseModeView(palette, null)
-            if (selector.visibility == View.VISIBLE) {
-                collapseModeView(selector, binding.filmModeAiText) {
-                    refreshAiStyleUI()
-                    expandModeView(styleBox, binding.filmModeAiText) {}
+            if (selector.visibility != View.VISIBLE) {
+                val anchor = if (toMode == FilmMode.DEVICE) {
+                    binding.filmModeDeviceText
+                } else {
+                    binding.filmModeCameraText
                 }
-            } else {
-                refreshAiStyleUI()
-                expandModeView(styleBox, binding.filmModeAiText) {}
+                expandModeView(selector, anchor) {}
+            }
+            // 2026-12-12 第二轮点评：打开就瞬时定位到上次用的胶片，
+            // 不等展开动画结束再滑（动画 220ms 里卡片还停在旧位置，
+            // 看着像定位没生效）；选择器本来就可见时也要定位
+            // （原来这条路径根本不定位）。还没量好宽时函数内部会重试。
+            binding.filmSelector.post {
+                scrollFilmSelectorToCurrent(preferRecent = true)
             }
         }
     }
@@ -3369,20 +3514,19 @@ open class MainActivity : AppCompatActivity(),
         }
         // v1.32.0 叠加按钮：点一下弹出相机选择器挑一台来叠
         binding.filmPaletteOverlay.setOnClickListener { onOverlayButtonClicked() }
-        // v1.44.0：常驻风格名按钮——点开风格选择面板（基础/底色/心情分组）。
-        binding.filmPaletteStyleButton.setOnClickListener {
-            StylePickerSheet(this, filmController.paletteStyle) { style ->
-                selectPaletteStyle(style)
-            }.show()
-        }
-        // v1.44.0：可见复位按钮——和长按数值行同一个逻辑，只恢复当前风格默认值。
-        binding.filmPaletteResetButton.setOnClickListener { resetPaletteToStyleDefaults() }
+        // 2026-12-11 镜头按钮：点开底部弹窗选镜头（只在原画模式，盘在右列）。
+        binding.filmLensButton.setOnClickListener { onLensButtonClicked() }
+        refreshLensButton()
+        // 2026-12-09：顶行风格名/复位按钮去掉了（lin 要去除这两个文字）。
+        // 换风格：左右滑数值行；复位：长按数值行（见下面手势）。
         // v1.33.0 盘面底色：启动时按当前风格/叠加直接设好（不做动画），
         // 之后 refreshPaletteUI 里目标变了才 300ms 渐过去。
         // v1.34.0：叠加按钮的背景也由代码按盘底色生成，启动时先设一次。
         palettePadColorTarget = palettePadTargetColor()
         binding.filmPalettePad.baseColor = palettePadColorTarget
-        binding.filmPaletteIntensitySlider.accentColor = palettePadColorTarget
+        // 2026-12-12 截图点评：强度滑杆填充固定品牌橙，不再跟盘底色走
+        // （某些风格盘底是米色，滑杆跟着变米色，和品牌橙打架）。
+        binding.filmPaletteIntensitySlider.accentColor = getColor(R.color.film_accent)
         updateOverlayButtonBackground()
         // v1.21.0 风格切换：左右滑数值行，换到上/下一个风格
         // （‹ › 按钮 v1.35.0 去掉了；长按数值行回到当前风格的默认值，
@@ -3427,7 +3571,7 @@ open class MainActivity : AppCompatActivity(),
         binding.filmPaletteIntensitySlider.intensity = filmController.paletteIntensity
         refreshPaletteUI()
         applyFilmPreview()
-        // v1.44.0：复位按钮点完给个轻提示（不弹确认框，不打断拍摄）。
+        // 长按复位后给个轻提示（不弹确认框，不打断拍摄）。
         showPaletteToast(getString(R.string.film_palette_reset_done))
     }
 
@@ -3437,23 +3581,6 @@ open class MainActivity : AppCompatActivity(),
         val startColor = filmController.paletteColor
         val startIntensity = filmController.paletteIntensity
         filmController.cyclePaletteStyle(direction)
-        showPaletteStyleToast()
-        animatePaletteToStyle(
-            startTone, startColor, startIntensity,
-            filmController.paletteTone, filmController.paletteColor,
-            filmController.paletteIntensity,
-        )
-    }
-
-    /** v1.44.0：点风格面板选风格——和手势切风格同一状态源（filmController），
-     *  同一个 250ms 插值动画；已经是当前风格就不动。 */
-    private fun selectPaletteStyle(style: Palette.Style) {
-        if (filmController.paletteStyle == style) return
-        paletteStyleAnimator?.cancel()
-        val startTone = filmController.paletteTone
-        val startColor = filmController.paletteColor
-        val startIntensity = filmController.paletteIntensity
-        filmController.setPaletteStyle(style)
         showPaletteStyleToast()
         animatePaletteToStyle(
             startTone, startColor, startIntensity,
@@ -3574,7 +3701,7 @@ open class MainActivity : AppCompatActivity(),
         } else {
             binding.faceBox.setFaces(emptyList())
         }
-        // 人脸检测提示：人像保护开着、相机模式、且是刚出现的人脸才弹。
+        // 人脸检测提示：人像保护开着、胶片模式、且是刚出现的人脸才弹。
         // 原画模式不走人像保护，不弹（免得文案和实际行为对不上）。
         if (targets.isNotEmpty() && filmController.faceBrightenEnabled &&
             filmController.mode != FilmMode.ORIGINAL
@@ -3617,7 +3744,7 @@ open class MainActivity : AppCompatActivity(),
      * 风格名不在这里，由 toast 显示。数值是滚动显示（v1.35.0 RollingNumberView）。
      * v1.44.0：animateNumbers = false 时数字直接贴当前值，不排队滚动——
      * 拖盘/拖滑杆每动一下都调这里，排队滚会让数字落后于手指；切风格时仍滚动。
-     * 顶行风格名按钮和盘面默认值标记也在这里同步（同一状态源）。 */
+     * 顶行风格名按钮和复位按钮 2026-12-09 去掉了；盘面默认值标记也在这里同步（同一状态源）。 */
     private fun refreshPaletteUI(animateNumbers: Boolean = true) {
         val tone = filmController.paletteTone.roundToInt()
         val color = filmController.paletteColor.roundToInt()
@@ -3626,35 +3753,12 @@ open class MainActivity : AppCompatActivity(),
         binding.filmPaletteColorValue.setNumber(color, animateNumbers)
         binding.filmPaletteIntensityValue.setNumber(intensity, animateNumbers)
         binding.filmPaletteIntensitySlider.intensity = filmController.paletteIntensity
-        refreshStyleButton()
         refreshOverlayButton()
-        refreshResetButton()
         updatePalettePadColor(animate = true)
         // v1.44.0：盘面默认值标记 = 当前风格的真实默认值（不是几何中心，
         // 比如耀目默认在 (20, 60)，标准才在 (0, 0)）。
         binding.filmPalettePad.defaultTone = filmController.paletteStyle.tone
         binding.filmPalettePad.defaultColor = filmController.paletteStyle.color
-    }
-
-    /** v1.44.0：顶行常驻风格名按钮——显示当前风格名 + ▾，点开风格选择面板。 */
-    private fun refreshStyleButton() {
-        binding.filmPaletteStyleButton.text = "${filmController.paletteStyle.nameCn} ▾"
-    }
-
-    /**
-     * 复位按钮状态（v1.50.0）：当前值偏离当前风格默认值 = 有东西可复位，
-     * 按钮用琥珀橙，清清楚楚；已经是默认值 = 没东西可复位，按钮弱化成深灰。
-     * 和长按数值行是同一个复位逻辑（resetPaletteToStyleDefaults），
-     * 这里只管按钮显不显眼，不管复位范围。
-     */
-    private fun refreshResetButton() {
-        val style = filmController.paletteStyle
-        val changed = filmController.paletteTone.roundToInt() != style.tone.roundToInt() ||
-            filmController.paletteColor.roundToInt() != style.color.roundToInt() ||
-            filmController.paletteIntensity.roundToInt() != style.intensity.roundToInt()
-        binding.filmPaletteResetButton.setTextColor(
-            if (changed) getColor(R.color.film_accent) else getColor(R.color.film_text_aux),
-        )
     }
 
     /**
@@ -3712,12 +3816,12 @@ open class MainActivity : AppCompatActivity(),
         }
     }
 
-    /** 把一个盘底色同时落到两处：二维盘、强度滑杆填充。
-     * v1.50.0：叠加按钮底色不再跟盘底色走（未启用是中性深灰，和盘无关），
-     * 这里只刷新盘和滑杆；叠加按钮状态由 refreshOverlayButton 管。 */
+    /** 把盘底色落到二维盘。
+     * v1.50.0：叠加按钮底色不再跟盘底色走（未启用是中性深灰，和盘无关）；
+     * 2026-12-12：强度滑杆填充也固定品牌橙，不再跟盘底色走。
+     * 叠加按钮状态由 refreshOverlayButton 管。 */
     private fun applyPalettePadColor(color: Int) {
         binding.filmPalettePad.baseColor = color
-        binding.filmPaletteIntensitySlider.accentColor = color
         refreshOverlayButton()
     }
 
@@ -3735,29 +3839,39 @@ open class MainActivity : AppCompatActivity(),
         val density = resources.displayMetrics.density
         val radius = 8f * density
         val edge = Color.parseColor("#55FFFFFF")
-        val inactive = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-            setColor(Color.parseColor("#191A1D"))
-            setStroke((1f * density).roundToInt(), edge)
-        }
-        val active = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-            setColor(Color.parseColor("#191A1D"))
-            setStroke((1f * density).roundToInt(), Color.parseColor("#80F28B45"))
-        }
         // v1.71.0：外面包一层 RippleDrawable，点按有涟漪反馈（之前是纯色
         // StateListDrawable，点下去没反应）；涟漪色 #22FFFFFF，和胶囊背景
         // 同一套。mask 传 null，涟漪按内容 drawable 的 8dp 圆角轮廓裁切。
-        binding.filmPaletteOverlay.background = RippleDrawable(
+        // 2026-12-12 截图点评：镜头按钮原来完全没底，和叠加并排看着像一个
+        // 选中一个没选中——两个按钮共用同一套基底（未启用深灰+白细边，
+        // 启用橙边），状态表达保留、基底语言一致。每个按钮一份 drawable
+        // 实例（共享同一实例会互相抢状态）。
+        fun toolButtonBackground() = RippleDrawable(
             ColorStateList.valueOf(Color.parseColor("#22FFFFFF")),
             StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_selected), active)
-                addState(intArrayOf(), inactive)
+                addState(
+                    intArrayOf(android.R.attr.state_selected),
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = radius
+                        setColor(Color.parseColor("#191A1D"))
+                        setStroke((1f * density).roundToInt(), Color.parseColor("#80F28B45"))
+                    },
+                )
+                addState(
+                    intArrayOf(),
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = radius
+                        setColor(Color.parseColor("#191A1D"))
+                        setStroke((1f * density).roundToInt(), edge)
+                    },
+                )
             },
             null,
         )
+        binding.filmPaletteOverlay.background = toolButtonBackground()
+        binding.filmLensButton.background = toolButtonBackground()
     }
 
     /** 叠加按钮状态（v1.43.0，v1.50.0 改未启用色）：
@@ -3770,6 +3884,72 @@ open class MainActivity : AppCompatActivity(),
         val color = if (active) getColor(R.color.film_accent) else getColor(R.color.film_text_primary)
         button.setTextColor(color)
         button.compoundDrawableTintList = ColorStateList.valueOf(color)
+    }
+
+    /** 镜头按钮状态（2026-12-11，和叠加按钮同款）：有镜头 = 琥珀橙字 + 琥珀橙图标，
+     * 文字是当前状态（“黑柔 1/4”）；没镜头 = 浅白字 + 浅白图标，文字只写“镜头”。 */
+    private fun refreshLensButton() {
+        val selection = filmController.activeLens
+        val button = binding.filmLensButton
+        button.isSelected = selection != null
+        val color = if (selection != null) getColor(R.color.film_accent) else getColor(R.color.film_text_primary)
+        button.text = selection?.buttonLabel ?: getString(R.string.lens_button)
+        button.setTextColor(color)
+        button.compoundDrawableTintList = ColorStateList.valueOf(color)
+    }
+
+    /**
+     * 镜头按钮点按：非模态底部面板选镜头（2026-12-12），再点收起。
+     * 选中不关面板，取景框实时见效，可以来回比档位；点面板外空白、
+     * 下滑、返回键收起。选中/持久化逻辑和原来弹窗版一致。
+     */
+    private fun onLensButtonClicked() {
+        val sheet = lensSheet ?: LensPickerSheet(
+            this,
+            binding.lensSheetContainer,
+            filmController.lensId,
+            filmController.lensLevelId,
+            onSelected = { lensId, levelId ->
+                filmController.setLens(lensId, levelId)
+                refreshLensButton()
+                applyFilmPreview()
+            },
+            onShowingChanged = { showing ->
+                lensSheetBackCallback.isEnabled = showing
+            },
+        ).also { lensSheet = it }
+        if (sheet.isShowing) sheet.dismiss() else sheet.show()
+    }
+
+    /**
+     * 镜头 GPU 预览（2026-12-11）：把镜头效果链在基础取景效果之后
+     * （调色盘/LUT 在先，镜头在后，和成片顺序一致），再一次挂上。
+     * 没有镜头或不支持时直接挂基础效果。调用方每次都重算基础效果
+     * 再调这里，所以旧的镜头链不会残留。
+     * （不读 previewView.renderEffect——该 getter 在本编译 SDK 下
+     * 解析不到，改由调用方把基础效果传进来。）
+     */
+    private fun applyLensPreviewEffect(baseEffect: RenderEffect?) {
+        if (!LensPreviewEffect.isSupported()) {
+            previewView.setRenderEffect(baseEffect)
+            return
+        }
+        val selection = filmController.activeLens
+        if (selection == null) {
+            previewView.setRenderEffect(baseEffect)
+            return
+        }
+        val lensEffect = LensPreviewEffect.buildEffect(
+            selection, previewView.width, previewView.height,
+        )
+        if (lensEffect == null) {
+            previewView.setRenderEffect(baseEffect)
+            return
+        }
+        previewView.setRenderEffect(
+            if (baseEffect != null) RenderEffect.createChainEffect(lensEffect, baseEffect)
+            else lensEffect,
+        )
     }
 
     /**
@@ -3806,6 +3986,8 @@ open class MainActivity : AppCompatActivity(),
         palette.animate().cancel()
         selector.animate().cancel()
         collapseModeView(palette, null) {
+            // 叠加挑选是全组 14 个（胶片+相机），打开时按全组重建卡片。
+            buildFilmSelector()
             expandModeView(selector, binding.filmPaletteOverlay) {
                 scrollFilmSelectorToCurrent()
             }
@@ -3821,6 +4003,8 @@ open class MainActivity : AppCompatActivity(),
         palette.animate().cancel()
         selector.animate().cancel()
         collapseModeView(selector, binding.filmPaletteOverlay) {
+            // 收起后选择器内容换回当前组，下次进胶片/相机模式直接是本组。
+            buildFilmSelector()
             expandModeView(palette, null) {}
         }
     }
@@ -3943,6 +4127,16 @@ open class MainActivity : AppCompatActivity(),
     /** 刷新入口行：当前值 + 选中态（v1.43.0：选中那项数值变琥珀橙 + 胶囊底，
      *  未选中数值暖白；下划线已去掉，和模式药丸同一套语言）。 */
     private fun refreshFilmParamEntries() {
+        // 2026-12-12 截图点评：第一颗 chip 显示当前胶片代号（原来只写「当前」）。
+        // 2026-12-13 三段模式：第一颗 chip 标签随模式变（胶片 P400 / 相机 SX70）。
+        binding.filmFilmLabel.text = getString(
+            if (filmController.mode == FilmMode.DEVICE) {
+                R.string.film_param_device
+            } else {
+                R.string.film_param_film
+            },
+        )
+        binding.filmFilmValue.text = filmController.current.cameraCode
         val temp = filmController.tempKelvin
         binding.filmTempValue.text =
             temp?.let { "${it}K" } ?: getString(R.string.film_temp_auto)
@@ -3952,7 +4146,7 @@ open class MainActivity : AppCompatActivity(),
         )
         binding.filmTempEntry.setBackgroundResource(
             if (tempActive) R.drawable.film_capsule_active_bg
-            else R.drawable.film_capsule_inactive_bg,
+            else R.drawable.film_param_chip_inactive_bg,
         )
         binding.filmExpValue.text = formatFilmEv(filmController.exposureEv)
         val expActive = filmParamPanelMode == FILM_PARAM_MODE_EXP
@@ -3961,7 +4155,7 @@ open class MainActivity : AppCompatActivity(),
         )
         binding.filmExpEntry.setBackgroundResource(
             if (expActive) R.drawable.film_capsule_active_bg
-            else R.drawable.film_capsule_inactive_bg,
+            else R.drawable.film_param_chip_inactive_bg,
         )
         // 滑条区的当前值也同步（面板收着时改了也没关系）
         binding.filmTempSliderValue.text =
@@ -3975,7 +4169,7 @@ open class MainActivity : AppCompatActivity(),
         )
         binding.filmAutoEntry.setBackgroundResource(
             if (autoOn) R.drawable.film_capsule_active_bg
-            else R.drawable.film_capsule_inactive_bg,
+            else R.drawable.film_param_chip_inactive_bg,
         )
         // v1.44.0：取景曝光条和参数行曝光入口同源，这里顺手把浮层也同步了
         // （EV 文字 + 滑条位置都跟 filmController.exposureEv 走）。
@@ -3984,7 +4178,7 @@ open class MainActivity : AppCompatActivity(),
 
     /**
      * v1.44.0：取景曝光条拖动时调用（ExposureBar.applyTouch）。
-     * 和相机模式曝光滑杆共用 filmController.exposureEv——同一状态，
+     * 和胶片模式曝光滑杆共用 filmController.exposureEv——同一状态，
      * 不引入第二套曝光值；手动拖 = 接管曝光，自动不再调曝光（和滑杆一样）。
      */
     fun setExposureFromBar(ev: Float) {
@@ -4014,7 +4208,7 @@ open class MainActivity : AppCompatActivity(),
         if (!::filmController.isInitialized) return
         if (!filmController.autoModeEnabled) return
         // v1.19.0：原画模式自动一定是关的（进原画时已关），这里再守一道。
-        // AI 模式和相机模式一样，自动照常跑。
+        // 胶片模式下自动照常跑（原画模式自动一定是关的）。
         if (filmController.mode == FilmMode.ORIGINAL) return
         val hasFace =
             System.currentTimeMillis() - FaceMeteringAnalyzer.lastFaceSeenMs < 3000L
@@ -4034,7 +4228,11 @@ open class MainActivity : AppCompatActivity(),
 
         // --- 自动挑相机（迟滞 2 秒）---
         val currentId = filmController.current.id
-        if (!autoCameraOverridden && decision.cameraId != currentId) {
+        // AutoMode 名单全是胶片卷，只在胶片模式自动选卷；相机模式只自动
+        // 曝光，不把用户从选好的相机上切走。
+        if (filmController.mode == FilmMode.FILM &&
+            !autoCameraOverridden && decision.cameraId != currentId
+        ) {
             val now = System.currentTimeMillis()
             if (pendingAutoCameraId != decision.cameraId) {
                 // 新推荐：开始计时
@@ -4067,6 +4265,11 @@ open class MainActivity : AppCompatActivity(),
     /** v1.14.0：取景框顶部的自动提示。自动开着才显示：“自动 · 相机 · 原因”。 */
     private fun refreshAutoHint() {
         val hint = binding.filmAutoHint
+        // 挑选时自动提示也藏起（预览框是空的，提示没意义）。
+        if (isFilmPickPending) {
+            hint.visibility = View.GONE
+            return
+        }
         if (!filmController.autoModeEnabled) {
             hint.visibility = View.GONE
             return
@@ -4159,15 +4362,19 @@ open class MainActivity : AppCompatActivity(),
     /** 左右滑动切换胶片机（循环）。 */
     private fun cycleFilmLook(direction: Int) {
         // v1.21.0：原画模式下左右滑 = 换调色盘风格（照苹果：左右滑取景框换风格）。
-        // 不再切回相机模式——原画有自己的风格体系，点「相机模式」才回去。
+        // 不再切回胶片模式——原画有自己的风格体系，点「胶片模式」才回去。
         if (filmController.mode == FilmMode.ORIGINAL) {
             cyclePaletteStyle(direction)
             return
         }
-        // v1.57.0：只在可见的 5 台里循环（FilmLooks.VISIBLE），
-        // 隐藏的相机滑不到。2026-12-05：可见共 24 台（调过的三款 +
-        // spektrafilm 全部 20 卷 + Tri-X），左右滑动走全部可见的。
-        val all = FilmLooks.VISIBLE
+        // 2026-12-11：只留 21 卷（spektrafilm 烘焙 LUT / Tri-X），
+        // 左右滑动走全部可见的（FilmLooks.VISIBLE）。
+        // 2026-12-13 三段模式：左右滑动只在本组内循环（胶片 10 卷 / 相机 4 台）。
+        val all = if (filmController.mode == FilmMode.DEVICE) {
+            FilmLooks.VISIBLE_DEVICES
+        } else {
+            FilmLooks.VISIBLE_FILMS
+        }
         val idx = all.indexOf(filmController.current)
         selectFilmLook(all[(idx + direction + all.size) % all.size])
     }
@@ -4183,24 +4390,6 @@ open class MainActivity : AppCompatActivity(),
      * 最终效果以拍出的 JPEG 为准。
      */
     private fun applyFilmPreview() {
-        // AI 模式：不上任何胶片影调、也不套调色盘——预览就是相机原生画面，
-        // 所见即所得（成片也是无滤镜原片；色温/曝光滑条在 AI 模式下隐藏，
-        // 不会让取景和成片对不上）。
-        if (filmController.mode == FilmMode.AI) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                LutPreviewEffect.clear(previewView)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PalettePreviewEffect.clear(previewView)
-            }
-            binding.filmTint.alpha = 0f
-            binding.filmTempTint.alpha = 0f
-            binding.filmExpTint.alpha = 0f
-            binding.filmVignette.alpha = 0f
-            binding.filmGrain.setImageDrawable(null)
-            binding.filmGrain.alpha = 0f
-            return
-        }
         // v1.19.0 原画模式：不上任何胶片影调——清掉 LUT shader、所有色罩、暗角，
         // 预览就是相机原生画面，所见即所得。
         // v1.20.0：原画模式再套调色盘（和成片同一个 ColorMatrix），拖盘实时见效；
@@ -4210,11 +4399,8 @@ open class MainActivity : AppCompatActivity(),
         if (filmController.mode == FilmMode.ORIGINAL) {
             val overlay = filmController.overlayProfile
             if (overlay != null) {
-                applyOverlayPreview(overlay)
+                applyLensPreviewEffect(applyOverlayPreview(overlay))
                 return
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                LutPreviewEffect.clear(previewView)
             }
             binding.filmTint.alpha = 0f
             binding.filmTempTint.alpha = 0f
@@ -4222,15 +4408,17 @@ open class MainActivity : AppCompatActivity(),
             binding.filmVignette.alpha = 0f
             binding.filmGrain.setImageDrawable(null)
             binding.filmGrain.alpha = 0f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PalettePreviewEffect.applyTo(
-                    previewView,
+            val paletteEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PalettePreviewEffect.buildEffect(
                     filmController.paletteTone,
                     filmController.paletteColor,
                     filmController.paletteIntensity,
                     filmController.paletteWarmth,
                 )
+            } else {
+                null
             }
+            applyLensPreviewEffect(paletteEffect)
             return
         }
         val profile = filmController.current
@@ -4239,6 +4427,9 @@ open class MainActivity : AppCompatActivity(),
             LutPreviewEffect.applyTo(
                 this, previewView, profile.lutAsset,
                 filmController.tempKelvin, filmController.exposureEv,
+                // 2026-12-13 相机特性预览：柔光/边缘软进 shader（普通胶片为 0）。
+                glowStrength = profile.glowStrength,
+                edgeSoft = profile.cornerSoften,
             )
         } else {
             false
@@ -4272,12 +4463,16 @@ open class MainActivity : AppCompatActivity(),
      *   套在原画面上、色罩后盖上去，色罩很淡，差别很小）。
      * - 盘不起作用时只上影调（buildEffect 返回 null，不链）。
      */
-    private fun applyOverlayPreview(profile: FilmProfile) {
+    private fun applyOverlayPreview(profile: FilmProfile): RenderEffect? {
         // 先上叠加相机的影调：有 LUT 就造 LUT 效果，没有就用色罩近似
         val lutEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             LutPreviewEffect.buildEffect(
                 this, profile.lutAsset,
                 filmController.tempKelvin, filmController.exposureEv,
+                glowStrength = profile.glowStrength,
+                edgeSoft = profile.cornerSoften,
+                previewWidth = previewView.width,
+                previewHeight = previewView.height,
             )
         } else {
             null
@@ -4316,7 +4511,7 @@ open class MainActivity : AppCompatActivity(),
             paletteEffect != null -> paletteEffect
             else -> null
         }
-        previewView.setRenderEffect(effect)
+        return effect
     }
 
     /** 顶部闪光灯按钮：图标 + OFF/AUTO/ON 小字，点按循环切换。 */
@@ -4337,6 +4532,38 @@ open class MainActivity : AppCompatActivity(),
     private fun updateFilmFlipButton() {
         if (!::flipCamIcon.isInitialized) return
         flipCamIcon.setImageResource(R.drawable.ic_flip_camera)
+    }
+
+    /**
+     * 网格遮罩（2026-12-12 第二轮点评）：九宫格线画在控件层下面，但
+     * 药丸/焦段条底衬半透明，线透出来穿过控件。把药丸和焦段条在
+     * CropFrameView 坐标系里的矩形传给它，画网格时 clip 掉这两块。
+     * 三者都是 preview_container 的直接子 view，left/top 同一坐标系，
+     * 相减即得；布局变化（旋转、焦段条重建）时重算。
+     */
+    private fun setupGridExclusions() {
+        val update = {
+            val frame = binding.cropFrame
+            val pad = dp(2).toFloat()
+            fun rectOf(view: View): RectF? {
+                if (view.width == 0 || view.height == 0) return null
+                return RectF(
+                    view.left - frame.left - pad,
+                    view.top - frame.top - pad,
+                    view.right - frame.left + pad,
+                    view.bottom - frame.top + pad,
+                )
+            }
+            frame.gridExclusions = listOfNotNull(
+                rectOf(binding.filmModePill),
+                rectOf(binding.filmFocalRow),
+            )
+        }
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
+        binding.cropFrame.addOnLayoutChangeListener(listener)
+        binding.filmModePill.addOnLayoutChangeListener(listener)
+        binding.filmFocalRow.addOnLayoutChangeListener(listener)
+        binding.cropFrame.post { update() }
     }
 
     /** 焦段裁切框：按当前焦段更新取景器上的框（大小 + 焦段标签）和档位按钮样式。
@@ -4422,10 +4649,12 @@ open class MainActivity : AppCompatActivity(),
         focalPillViews = map
     }
 
-    /** 快门按下：0.92 倍压缩回弹 + 取景器白闪 120ms + 一下按压震动。 */
+    /** 快门按下：0.94 倍压缩回弹 + 取景器白闪 120ms + 一下按压震动。
+     * 2026-12-12：压缩幅度 0.92→0.94（UX 第一期，按压感更克制）；
+     * 反馈在点按回调里同步触发，50ms 内必达。 */
     private fun playFilmShutterAnimation() {
         vibrateDevice(VibrationEffect.EFFECT_CLICK)
-        captureButton.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80)
+        captureButton.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80)
             .withEndAction {
                 captureButton.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
             }.start()

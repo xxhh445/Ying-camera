@@ -45,9 +45,8 @@
         android:contentDescription="@string/album_favorited"
         android:visibility="gone" />
 
-    <!-- 已导出：右下角托盘上箭头。
-         v1.61.0：20→16dp、底板更小更轻（只是状态角标，不是可点按钮）；
-         复杂背景上仍靠半透明深底可读；多选时隐藏，只留选择圆圈。 -->
+    <!-- 已保存：右下角对勾（2026-12-12 第二轮点评：原来托盘上箭头
+         含义不明、像上传，换对勾；多选时隐藏，不和多选圆圈的勾混）。 -->
     <ImageView
         android:id="@+id/album_photo_exported"
         android:layout_width="16dp"
@@ -55,10 +54,27 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="4dp"
         android:background="@drawable/album_badge_bg"
-        android:src="@drawable/ic_album_exported"
+        android:src="@drawable/ic_album_saved_check"
         android:scaleType="fitCenter"
         android:padding="3dp"
         android:contentDescription="@string/album_exported_label"
+        android:visibility="gone" />
+
+    <!-- 2026-12-12 截图点评：胶片身份标签（左下角胶片代号，如 G200；
+         原画不加）。半透明深底小字，复杂照片上可读；多选时隐藏。 -->
+    <TextView
+        android:id="@+id/album_photo_film_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="4dp"
+        android:background="@drawable/album_badge_bg"
+        android:paddingHorizontal="5dp"
+        android:paddingVertical="1dp"
+        android:textSize="10sp"
+        android:fontFeatureSettings="tnum"
+        android:textColor="@color/film_text_primary"
+        android:singleLine="true"
         android:visibility="gone" />
 
     <!-- 多选圆圈：右上角（未选空心圆 / 已选橙实心圆 + 白勾） -->

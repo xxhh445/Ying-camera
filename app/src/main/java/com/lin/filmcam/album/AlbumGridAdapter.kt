@@ -166,10 +166,19 @@ class AlbumGridAdapter(
                 // 收藏星标（左上角）：正常浏览才显示。
                 vh.binding.albumPhotoFavorite.visibility =
                     if (photo.isFavorite && !selectionMode) View.VISIBLE else View.GONE
-                // 已导出角标（右下角托盘箭头）：正常浏览才显示；多选时隐藏，
-                // 避免和选择圆圈的勾混淆（v1.45.0 brief 第七节）。
+                // 已保存角标（右下角对勾）：正常浏览才显示；多选时隐藏，
+                // 避免和选择圆圈的勾混淆（v1.45.0 brief 第七节；
+                // 2026-12-12 第二轮点评托盘上箭头换对勾）。
                 vh.binding.albumPhotoExported.visibility =
                     if (photo.isExported && !selectionMode) View.VISIBLE else View.GONE
+                // 2026-12-12 截图点评：胶片身份标签（左下角代号，如 G200；
+                // 原画不加，多选时隐藏）。cameraCode 就是选择器里的代号。
+                val showFilmLabel = photo.cameraId != "original" && !selectionMode
+                vh.binding.albumPhotoFilmLabel.visibility =
+                    if (showFilmLabel) View.VISIBLE else View.GONE
+                if (showFilmLabel) {
+                    vh.binding.albumPhotoFilmLabel.text = photo.cameraCode
+                }
                 val metrics = vh.itemView.resources.displayMetrics
                 val side = if (cellPx > 0) cellPx else metrics.widthPixels / 3
                 ThumbnailLoader.load(photo.filePath, vh.binding.albumPhotoThumb, side, side)

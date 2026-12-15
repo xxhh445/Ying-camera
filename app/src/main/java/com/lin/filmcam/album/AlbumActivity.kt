@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import app.grapheneos.camera.R
@@ -47,14 +48,36 @@ class AlbumActivity : AppCompatActivity() {
     private var statusBarHeight = 0
     private var navBarHeight = 0
 
+    /** 2026-12-12 截图点评：顶部筛选（全部 / 胶片 / 原画 / 收藏）。 */
+    private enum class AlbumFilter { ALL, FILM, ORIGINAL, FAVORITE }
+
+    private var currentFilter = AlbumFilter.ALL
+    private var allPhotos: List<Photo> = emptyList()
+
+    /** 已用空间（统计行用，loadPhotos 时更新）。 */
+    private var usedSpaceBytes = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityAlbumBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         applyWindowInsets()
+        // 2026-12-12 截图点评：状态栏和相机页统一沉浸式（隐藏，边缘下滑
+        // 临时显示），进出相册不再跳一下。Insets 监听照常工作，
+        // 顶栏 topMargin 随状态栏显隐自动调整。
+        WindowInsetsControllerCompat(window, binding.albumRoot).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
         binding.albumBack.setOnClickListener { finish() }
         binding.albumSelectAction.setOnClickListener { onSelectActionClicked() }
+        binding.albumFilterAll.setOnClickListener { setFilter(AlbumFilter.ALL) }
+        binding.albumFilterFilm.setOnClickListener { setFilter(AlbumFilter.FILM) }
+        binding.albumFilterOriginal.setOnClickListener { setFilter(AlbumFilter.ORIGINAL) }
+        binding.albumFilterFavorite.setOnClickListener { setFilter(AlbumFilter.FAVORITE) }
+        refreshFilterUi()
 
         adapter = AlbumGridAdapter(
             onPhotoClick = { photo ->
@@ -123,7 +146,12 @@ class AlbumActivity : AppCompatActivity() {
      */
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.albumRoot) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // 2026-12-12 第二轮点评：用 ignoringVisibility 的高度——
+            // 状态栏隐藏时 insets 为 0，顶栏贴屏幕顶，边缘下滑呼出
+            // 状态栏时系统图标和顶栏重叠、画面还跳。按真实高度恒定留白。
+            val bars = insets.getInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars(),
+            )
             statusBarHeight = bars.top
             navBarHeight = bars.bottom
             binding.albumToolbar.updateLayoutParamsTopMargin(bars.top)
@@ -154,13 +182,60 @@ class AlbumActivity : AppCompatActivity() {
             runOnUiThread {
                 binding.albumLoading.visibility = View.GONE
                 if (adapter.selectionMode) exitSelectionMode()
-                adapter.submitList(list)
-                binding.albumInfo.text =
-                    getString(R.string.album_count_format, list.size, formatSize(used))
-                binding.albumEmpty.visibility =
-                    if (list.isEmpty()) View.VISIBLE else View.GONE
+                allPhotos = list
+                usedSpaceBytes = used
+                applyFilter()
             }
         }
+    }
+
+    /** 切筛选：多选状态先退出（选中集是按旧列表选的），再换列表内容。 */
+    private fun setFilter(filter: AlbumFilter) {
+        if (filter == currentFilter) return
+        currentFilter = filter
+        if (adapter.selectionMode) exitSelectionMode()
+        refreshFilterUi()
+        applyFilter()
+    }
+
+    private fun refreshFilterUi() {
+        val chips = listOf(
+            binding.albumFilterAll to AlbumFilter.ALL,
+            binding.albumFilterFilm to AlbumFilter.FILM,
+            binding.albumFilterOriginal to AlbumFilter.ORIGINAL,
+            binding.albumFilterFavorite to AlbumFilter.FAVORITE,
+        )
+        for ((chip, filter) in chips) {
+            val selected = filter == currentFilter
+            chip.setBackgroundResource(
+                if (selected) R.drawable.film_capsule_active_bg
+                else R.drawable.album_filter_inactive_bg,
+            )
+            chip.setTextColor(
+                getColor(if (selected) R.color.film_accent else R.color.film_text_secondary),
+            )
+        }
+    }
+
+    /** 按当前筛选把照片喂给网格；空态文案区分「相册是空的」和「这个分类没有」。 */
+    private fun applyFilter() {
+        val filtered = when (currentFilter) {
+            AlbumFilter.ALL -> allPhotos
+            AlbumFilter.FILM -> allPhotos.filter { it.cameraId != "original" }
+            AlbumFilter.ORIGINAL -> allPhotos.filter { it.cameraId == "original" }
+            AlbumFilter.FAVORITE -> allPhotos.filter { it.isFavorite }
+        }
+        adapter.submitList(filtered)
+        // 2026-12-12 第二轮点评：统计行张数随当前筛选变（切到「胶片」
+        // 显示胶片张数，不再一直是总数）；已用空间仍是全相册的。
+        binding.albumInfo.text = getString(
+            R.string.album_count_format, filtered.size, formatSize(usedSpaceBytes),
+        )
+        binding.albumEmpty.text = getString(
+            if (allPhotos.isEmpty()) R.string.album_empty else R.string.album_filter_empty,
+        )
+        binding.albumEmpty.visibility =
+            if (filtered.isEmpty()) View.VISIBLE else View.GONE
     }
 
     /** 首次打开弹一次：照片在哪、卸载会删（深色对话框，跟随 Theme.Album）。 */

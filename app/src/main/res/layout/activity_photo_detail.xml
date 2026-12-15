@@ -57,7 +57,7 @@
             android:layout_centerInParent="true"
             android:textSize="13sp"
             android:typeface="monospace"
-            android:textColor="@color/film_text_secondary" />
+            android:textColor="@color/film_text_detail_aux" />
     </RelativeLayout>
 
     <androidx.viewpager2.widget.ViewPager2
@@ -95,16 +95,16 @@
                 android:maxLines="2"
                 android:ellipsize="end" />
 
+            <!-- 2026-12-12 截图点评：「无底片」原来是灰色小药丸，像禁用按钮；
+                 去掉药丸底改纯文字。2026-12-12 第二轮点评：又改得太暗
+                 （全屏最暗的小灰字），提亮一档到 film_text_faint。 -->
             <TextView
                 android:id="@+id/detail_info_negative"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:textSize="10sp"
-                android:textColor="@color/film_text_secondary"
-                android:background="@drawable/album_chip_bg"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="2dp" />
+                android:textSize="12sp"
+                android:textColor="@color/film_text_faint" />
         </LinearLayout>
 
         <TextView
@@ -113,7 +113,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textSize="12sp"
-            android:textColor="@color/film_text_secondary" />
+            android:textColor="@color/film_text_detail_aux" />
     </LinearLayout>
 
     <!-- 操作区（代码加手势导航 bottomMargin，只算一次）：
@@ -134,6 +134,7 @@
             android:layout_height="48dp"
             android:orientation="horizontal">
 
+            <!-- 2026-12-12 截图点评：编辑=描边次按钮，保存到相册=橙实心主按钮。 -->
             <LinearLayout
                 android:id="@+id/detail_edit"
                 android:layout_width="0dp"
@@ -141,7 +142,7 @@
                 android:layout_weight="1"
                 android:orientation="horizontal"
                 android:gravity="center"
-                android:background="@drawable/film_action_button_bg"
+                android:background="@drawable/album_secondary_button_bg"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -169,15 +170,18 @@
                 android:layout_marginStart="12dp"
                 android:orientation="horizontal"
                 android:gravity="center"
-                android:background="@drawable/film_action_button_bg"
+                android:background="@drawable/album_primary_button_bg"
                 android:clickable="true"
                 android:focusable="true">
 
+                <!-- 2026-12-12 第二轮点评：保存图标（下载箭头），已保存时
+                     代码换对勾 + 深灰底，见 PhotoDetailActivity。 -->
                 <ImageView
+                    android:id="@+id/detail_export_icon"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:src="@drawable/ic_album_exported"
-                    android:tint="@color/film_accent"
+                    android:src="@drawable/ic_album_save"
+                    android:tint="@color/film_bg"
                     android:scaleType="fitCenter" />
 
                 <TextView
@@ -187,7 +191,9 @@
                     android:layout_marginStart="6dp"
                     android:text="@string/album_export"
                     android:textSize="14sp"
-                    android:textColor="@color/film_accent" />
+                    android:textStyle="bold"
+                    android:textColor="@color/film_bg"
+                    android:singleLine="true" />
             </LinearLayout>
         </LinearLayout>
 
@@ -222,7 +228,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/album_favorite"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textColor="@color/film_text_primary" />
             </LinearLayout>
 
@@ -249,7 +255,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/album_share"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textColor="@color/film_text_primary" />
             </LinearLayout>
 
@@ -276,7 +282,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/album_delete"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textColor="@color/film_text_primary" />
             </LinearLayout>
         </LinearLayout>

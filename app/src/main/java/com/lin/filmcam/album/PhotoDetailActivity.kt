@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import app.grapheneos.camera.R
@@ -22,6 +23,7 @@ import com.lin.filmcam.film.FilmProcessor
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -52,10 +54,24 @@ class PhotoDetailActivity : AppCompatActivity() {
         binding = ActivityPhotoDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // 2026-12-12 截图点评：状态栏和相机页统一沉浸式（隐藏，边缘下滑
+        // 临时显示），进出详情页不再跳一下。Insets 监听照常工作。
+        WindowInsetsControllerCompat(window, binding.detailRoot).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
         // v1.45.0 安全区：顶栏 topMargin = 状态栏高，操作区 bottomMargin =
         // 手势导航高；黑底延伸到系统栏下面，内容不被遮。
+        // 2026-12-12 第二轮点评：用 ignoringVisibility 的高度——状态栏
+        // 隐藏时 insets 为 0，顶栏贴到屏幕顶，边缘下滑呼出状态栏时
+        // 系统图标和顶栏重叠、画面还跳。按状态栏真实高度恒定留白，
+        // 显隐都不动。
         ViewCompat.setOnApplyWindowInsetsListener(binding.detailRoot) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars(),
+            )
             (binding.detailToolbar.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
                 if (it.topMargin != bars.top) {
                     it.topMargin = bars.top
@@ -135,8 +151,9 @@ class PhotoDetailActivity : AppCompatActivity() {
     private fun updateDetailUi() {
         val photo = currentPhoto() ?: return
         binding.detailCounter.text = "${currentIndex + 1} / ${photos.size}"
-        val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-            .format(Date(photo.takenAt))
+        // 2026-12-12 截图点评：日期和相册分组统一相对格式（昨天 16:04），
+        // 不再是 2026-12-11 16:04 这种生硬写法。
+        val date = relativeDateTime(photo.takenAt)
         // v1.46.0 信息区两级、左对齐：
         // 第一行 相机 · 焦段（原画照片显示“原画”或真实风格名，不套相机名）；
         // 第二行 日期 · 时间 · 尺寸；底片状态是第一行右侧的小标签。
@@ -169,8 +186,11 @@ class PhotoDetailActivity : AppCompatActivity() {
 
     /**
      * 第一行的相机名：原画照片没有相机，显示“原画”；如果当时用了非标准
-     * 摄影风格，显示真实风格名（“原画 · 耀目”），不套用某台相机名。
+     * 调色风格，显示“原画 · 风格名”（如“原画 · 耀目”），不套用某台相机名。
      * 有叠加相机的原画照片，cameraCode 本来就是那台叠加相机的代号。
+     * 2026-12-12 第二轮点评：原来写“原画 · 耀目滤镜”，「原画」读起来
+     * 是未处理、后面又挂「滤镜」，自相矛盾——去掉「滤镜」二字，
+     * 风格名本身就是调色盘里选的那档。
      */
     private fun cameraLabel(photo: Photo): String {
         if (photo.cameraId != "original") return photo.cameraCode
@@ -179,7 +199,32 @@ class PhotoDetailActivity : AppCompatActivity() {
         else "${photo.cameraCode} · ${style.nameCn}"
     }
 
-    /** 导出按钮文案：导出中 / 曾导出 / 导出。等宽按钮，文案变了也不移位。 */
+    /** 相对日期时间，和相册分组同一套说法：今天/昨天/M月d日/yyyy年M月d日 + HH:mm。 */
+    private fun relativeDateTime(takenAt: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = takenAt }
+        val today = Calendar.getInstance()
+        val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+        fun sameDay(a: Calendar, b: Calendar): Boolean =
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+                a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+        val day = when {
+            sameDay(cal, today) -> "今天"
+            sameDay(cal, yesterday) -> "昨天"
+            cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) ->
+                SimpleDateFormat("M月d日", Locale.CHINA).format(Date(takenAt))
+            else ->
+                SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(takenAt))
+        }
+        val time = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(takenAt))
+        return "$day $time"
+    }
+
+    /**
+     * 保存按钮状态：保存中… / 已保存 / 保存到相册。等宽按钮，文案变了也不移位。
+     * 2026-12-12 第二轮点评：图标换下载箭头（保存语义，不再是上传箭头）；
+     * 已保存过显示对勾 +「已保存」+ 深灰底置灰态，一眼看出存过了。
+     * 仍可点按再保存一次（原逻辑不变，只改外观表达）。
+     */
     private fun updateExportButton(photo: Photo) {
         binding.detailExportText.text =
             when {
@@ -187,7 +232,21 @@ class PhotoDetailActivity : AppCompatActivity() {
                 photo.isExported -> getString(R.string.album_exported_label)
                 else -> getString(R.string.album_export)
             }
-        // 曾导出的照片仍可再导出（原逻辑），按钮不禁用；只有导出进行中才禁点。
+        val saved = photo.isExported && !isExporting
+        binding.detailExport.setBackgroundResource(
+            if (saved) R.drawable.album_saved_button_bg
+            else R.drawable.album_primary_button_bg,
+        )
+        binding.detailExportIcon.setImageResource(
+            if (saved) R.drawable.ic_album_saved_check else R.drawable.ic_album_save,
+        )
+        val contentColor = getColor(
+            if (saved) R.color.film_text_secondary else R.color.film_bg,
+        )
+        binding.detailExportIcon.imageTintList =
+            android.content.res.ColorStateList.valueOf(contentColor)
+        binding.detailExportText.setTextColor(contentColor)
+        // 已保存的照片仍可再保存（原逻辑），按钮不禁用；只有保存进行中才禁点。
         binding.detailExport.isEnabled = !isExporting
         binding.detailExport.alpha = if (isExporting) 0.6f else 1f
     }
@@ -269,28 +328,13 @@ class PhotoDetailActivity : AppCompatActivity() {
         }
     }
 
-    /** 打开编辑面板：换相机（要底片）+ 换相框（不要底片也行）+ AI 修图（要底片）。 */
+    /** 打开编辑面板：换相机（要底片）+ 换相框（不要底片也行）。 */
     private fun openEditSheet() {
         val photo = currentPhoto() ?: return
         EditPhotoSheet(
             this,
             photo,
             onDone = { cameraId, frameId -> applyEdit(photo, cameraId, frameId) },
-            // v1.69.0 AI 修图：同一套后端和对比浮层（source=album），
-            // 应用后按 id 找位置更新（用户在后台处理时滑到别的照片也不要紧）。
-            onAiRetouch = {
-                AiRetouchFlow.start(this, photo, onApplied = { updated ->
-                    val idx = photos.indexOfFirst { it.id == updated.id }
-                    if (idx >= 0) {
-                        photos = photos.toMutableList().also { it[idx] = updated }
-                        if (idx == currentIndex) {
-                            pagerAdapter.crossfadePhotoId = updated.id
-                        }
-                        pagerAdapter.updatePhoto(updated)
-                        if (idx == currentIndex) updateDetailUi()
-                    }
-                })
-            },
         ).show()
     }
 
@@ -437,10 +481,12 @@ class PhotoDetailActivity : AppCompatActivity() {
             val photo = photos[position]
             val metrics = holder.itemView.resources.displayMetrics
             // v1.38.0：配方里有相框时，看图就带框显示（网格缩略图不带框）。
+            // 2026-12-11：胶片条相框，下条印这张照片的胶片名。
             ThumbnailLoader.load(
                 photo.filePath, holder.imageView,
                 metrics.widthPixels, metrics.heightPixels,
                 EditRecipe.frameId(photo.editRecipe),
+                FrameRenderer.edgeTextFor(photo.cameraId),
             )
             // v1.65.0：刚重滤完的那张淡入（从黑底起 250ms，晚 120ms 等新图
             // 解码到；只淡这一张，左右滑着看别的照片不淡）。先把 alpha 复位，

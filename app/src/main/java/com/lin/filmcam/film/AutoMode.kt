@@ -13,6 +13,13 @@ package com.lin.filmcam.film
  * - 很暖 + 够亮（日落）→ FXN R（暖调通用）；
  * - 偏暖 → FXN R；偏冷（阴天）→ GRD R（蓝绿冷调）；中性晴天 → PAF R
  *   （明信片，晴天均匀光线最佳）。
+ * 2026-12-11：删了 PAF/OFM/FXN + 隐藏的 12 台，只留 21 卷 spektrafilm
+ * 烘焙 LUT / Tri-X，自动选机只在 21 卷里挑：
+ * - 很暗（夜里）→ Portra 800（高感，夜景）；
+ * - 有人脸 → Portra 400（暖调人像，肤色友好）；
+ * - 很暖 + 够亮（日落）→ Gold 200（暖金）；
+ * - 偏暖 → Portra 400；偏冷（阴天）→ Pro 400H（冷调柔和）；中性晴天 → Ektar 100
+ *   （鲜艳，晴天均匀光线最佳）。
  *
  * 曝光只做后处理曝光（不动相机硬件曝光）：亮场景压一点保高光，
  * 暗场景提一点；NT16 在白天额外再压（它的 2383 打印 LUT 会提亮中间调，
@@ -57,21 +64,21 @@ object AutoMode {
         val warm = stats.warmth
         return when {
             lum < 0.22f ->
-                // v1.60.0：夜景原来给 135 SR，135 SR 隐藏了，改 FXN R
-                // （暖调 + v3 LUT 提亮暗部，夜里最合适）。
-                Triple("fxnr", "夜景", "night")
+                // 2026-12-11：夜景原来给 135 SR（已删），改 Portra 800
+                // （高感 + 暖调人像卷，夜里最合适）。
+                Triple("portra800", "夜景", "night")
             stats.hasFace ->
-                Triple("fxnr", "人像", "portrait")
+                Triple("portra400", "人像", "portrait")
             warm > 0.18f && lum > 0.4f ->
-                Triple("fxnr", "日落暖调", "golden")
+                Triple("gold200", "日落暖调", "golden")
             warm > 0.07f ->
-                Triple("fxnr", "暖调", "warm")
+                Triple("portra400", "暖调", "warm")
             warm < -0.07f ->
-                // v1.60.0：阴天冷调原来给 GRD R，GRD R 隐藏了，改 OFM R
-                // （黄蓝清淡、暗部偏冷，三台里最冷的一台）。
-                Triple("ofmr", "阴天冷调", "cool")
+                // 2026-12-11：阴天冷调原来给 GRD R（已删），改 Pro 400H
+                // （冷调柔和、暗部偏冷，21 卷里最冷的一卷）。
+                Triple("pro400h", "阴天冷调", "cool")
             else ->
-                Triple("pafr", "晴天", "daylight")
+                Triple("ektar100", "晴天", "daylight")
         }
     }
 

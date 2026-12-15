@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.44.0 焦段行轻量底衬：不再是每档一个厚重黑底胶囊，整行只用一层
-     很淡的纵向渐变（上透 → 下 35% 黑），复杂背景下字能读清，又不
-     像一块实心板子那样遮住取景画面。选中那档另外套一个小实心胶囊
-     （film_capsule_active_bg，代码里切）。 -->
+<!-- v1.44.0 焦段行轻量底衬：整行一层纵向渐变底，选中那档另外套小实心胶囊。
+     2026-12-12 截图点评：原来上透下 35% 黑，亮画面上未选中焦段字看不清、
+     九宫格线还透过底衬穿过焦段条；渐变改上 45% → 下 55% 黑，字和线都压得住，
+     仍是渐变不是实心板。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
         android:angle="270"
-        android:startColor="#00000000"
-        android:endColor="#59000000"
+        android:startColor="#73000000"
+        android:endColor="#8C000000"
         android:type="linear"/>
     <corners android:radius="12dp"/>
 </shape>

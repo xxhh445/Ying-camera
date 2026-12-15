@@ -93,7 +93,7 @@
 
                 <!-- v1.23.0 调色盘风格名：换风格时在取景框顶部居中显示 2 秒后淡出。
                      原来在底部风格行里，老是突出去盖住焦段条，改成这样就不再占底栏位置。
-                     只在原画模式换风格时出现（自动提示只在相机模式出现，两者不会重叠）。
+                     只在原画模式换风格时出现（自动提示只在胶片模式出现，两者不会重叠）。
                      v1.71.0：marginTop 62→72dp（同自动提示，模式药丸加高后的间隙）；
                      加 singleLine + ellipsize + maxWidth，超长风格名不换行。 -->
                 <TextView
@@ -142,7 +142,7 @@
                      焦段条正上方，横着放（左暗右亮：− 在左、+ 在右）。
                      点取景器对焦时出现，2 秒没人动就自己淡出（ExposureBar.showPanel）。
                      和焦段条同一套语言（半透明黑底圆角条），轨道是横向细白线 + 圆点。
-                     v1.44.0：条和相机模式曝光入口共用同一个曝光状态
+                     v1.44.0：条和胶片模式曝光入口共用同一个曝光状态
                      （filmController.exposureEv，后处理曝光，不再分硬件/后期两套值）；
                      面板里加当前 EV 值（等宽数字，固定 56dp 宽，变值时不左右晃），
                      轨道上加 0 EV 参考刻度（ExposureBar.onDraw 画在正中）。 -->
@@ -250,7 +250,7 @@
 
                 </LinearLayout>
 
-                <!-- v1.40.0 模式切换移到顶部：原画模式 / 相机模式做成取景框顶部居中的小药丸，
+                <!-- v1.40.0 模式切换移到顶部：原画模式 / 胶片模式做成取景框顶部居中的小药丸，
                      和底部焦段条同一套语言（半透明黑底圆角条），不再占底栏位置；底栏腾出来的
                      地方给调色盘放大和快门上移。id 和里面按钮的 id 都不变；选择器弹出/收起的
                      飞行动画锚点自动跟到这颗药丸上（从顶部飞下来）。
@@ -267,6 +267,7 @@
                      （只加大高度、不移位置；药丸总高约 52dp，自动提示和风格
                      提示随之从 62dp 下移到 72dp，留出间隙）。 -->
                 <LinearLayout
+                    android:id="@+id/film_mode_pill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -329,9 +330,10 @@
 
                     </LinearLayout>
 
-                    <!-- v1.69.0 AI 模式：药丸第三段，和相机模式一样拍完自动跑 AI 修图 -->
+                    <!-- 2026-12-13 三段模式：原画 / 胶片 / 相机。胶片段 id 沿用
+                         film_mode_camera（历史命名），相机段新增 film_mode_device。 -->
                     <LinearLayout
-                        android:id="@+id/film_mode_ai"
+                        android:id="@+id/film_mode_device"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
@@ -342,18 +344,19 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:background="@drawable/film_capsule_inactive_bg"
-                        android:contentDescription="@string/film_mode_ai">
+                        android:contentDescription="@string/film_mode_device">
 
                         <TextView
-                            android:id="@+id/film_mode_ai_text"
+                            android:id="@+id/film_mode_device_text"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/film_mode_ai_short"
+                            android:text="@string/film_mode_device_short"
                             android:textSize="14sp"
                             android:fontFamily="monospace"
                             android:textColor="@color/film_text_primary"/>
 
                     </LinearLayout>
+
 
                 </LinearLayout>
 
@@ -653,56 +656,71 @@
             android:orientation="vertical"
             android:gravity="center_horizontal">
 
-            <!-- 入口行：当前 | 色温 | 曝光 | 自动。v1.43.0：每项都是「名称小字（11sp 灰）
+            <!-- 入口行：胶片 | 色温 | 曝光 | 自动。每项都是「名称小字（11sp 灰）
                  + 数值主字（14sp 暖白）」横排，选中那项数值变琥珀橙 + 胶囊底
-                 （refreshFilmParamEntries 里切换），不再用琥珀下划线；图标去掉，
-                 名字本身就够清楚，面板更干净。
-                 v1.61.0：「底片」改名「当前」——这个入口只做一件事：把选择行
-                 滚动到当前选中的那台相机（居中显示），不涉及底片存储，
-                 叫“底片”会误导。 -->
+                 （refreshFilmParamEntries 里切换）。
+                 2026-12-12 截图点评：原来四项 wrap_content 居中排，总宽约 408dp
+                 超过屏宽，右端被截断；改成四颗等宽 chip（weight 平分、48dp 高、
+                 未选中深灰底），数值不再写死 56dp。第一颗原来只写「当前」，
+                 改成「胶片 + 当前代号」，点按仍是滚动定位当前胶片。 -->
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center">
+                android:gravity="center"
+                android:paddingHorizontal="12dp">
 
                 <LinearLayout
                     android:id="@+id/film_film_entry"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:minHeight="48dp"
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="12dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="4dp"
                     android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:background="@drawable/film_param_chip_inactive_bg"
                     android:contentDescription="@string/film_param_film">
 
                     <TextView
+                        android:id="@+id/film_film_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/film_param_film"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_secondary"
+                        android:singleLine="true"/>
+
+                    <TextView
+                        android:id="@+id/film_film_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
                         android:textSize="14sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_primary"/>
-
+                        android:textColor="@color/film_text_primary"
+                        android:singleLine="true"
+                        android:ellipsize="end"/>
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/film_temp_entry"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:minHeight="48dp"
-                    android:layout_marginStart="20dp"
+                    android:layout_marginStart="4dp"
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="12dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="4dp"
                     android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:background="@drawable/film_param_chip_inactive_bg"
                     android:contentDescription="@string/film_param_temp">
 
                     <TextView
@@ -711,33 +729,37 @@
                         android:text="@string/film_param_temp"
                         android:textSize="11sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_secondary"/>
+                        android:textColor="@color/film_text_secondary"
+                        android:singleLine="true"/>
 
                     <TextView
                         android:id="@+id/film_temp_value"
-                        android:layout_width="56dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="4dp"
                         android:gravity="center"
                         android:text="@string/film_temp_auto"
                         android:textSize="14sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_primary"/>
+                        android:textColor="@color/film_text_primary"
+                        android:singleLine="true"
+                        android:ellipsize="end"/>
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/film_exp_entry"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:minHeight="48dp"
-                    android:layout_marginStart="20dp"
+                    android:layout_marginStart="4dp"
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="12dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="4dp"
                     android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:background="@drawable/film_param_chip_inactive_bg"
                     android:contentDescription="@string/film_param_exp">
 
                     <TextView
@@ -746,35 +768,39 @@
                         android:text="@string/film_param_exp"
                         android:textSize="11sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_secondary"/>
+                        android:textColor="@color/film_text_secondary"
+                        android:singleLine="true"/>
 
                     <TextView
                         android:id="@+id/film_exp_value"
-                        android:layout_width="56dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="4dp"
                         android:gravity="center"
                         android:text="0"
                         android:textSize="14sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_primary"/>
+                        android:textColor="@color/film_text_primary"
+                        android:singleLine="true"
+                        android:ellipsize="end"/>
                 </LinearLayout>
 
                 <!-- v1.14.0 全自动入口：点一下开关。开 = 按光线自动挑相机、自动调曝光；
                      关 = 全手动。开着时“开”字变琥珀橙 + 胶囊底，和别的入口同一套语言 -->
                 <LinearLayout
                     android:id="@+id/film_auto_entry"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:minHeight="48dp"
-                    android:layout_marginStart="20dp"
+                    android:layout_marginStart="4dp"
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="12dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="4dp"
                     android:paddingVertical="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="@drawable/film_capsule_inactive_bg"
+                    android:background="@drawable/film_param_chip_inactive_bg"
                     android:contentDescription="@string/film_param_auto">
 
                     <TextView
@@ -783,17 +809,19 @@
                         android:text="@string/film_param_auto"
                         android:textSize="11sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_secondary"/>
+                        android:textColor="@color/film_text_secondary"
+                        android:singleLine="true"/>
 
                     <TextView
                         android:id="@+id/film_auto_value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
+                        android:layout_marginStart="4dp"
                         android:text="开"
                         android:textSize="14sp"
                         android:fontFamily="monospace"
-                        android:textColor="@color/film_text_primary"/>
+                        android:textColor="@color/film_text_primary"
+                        android:singleLine="true"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -964,7 +992,7 @@
         <!-- v1.11：功能行已删——闪光灯按钮移到右上角（见 settings_option 后的
              film_flash_button），行里不再有别的按钮 -->
 
-        <!-- v1.20.0 调色盘：只在原画模式显示（相机模式有胶片影调，不上盘）。
+        <!-- v1.20.0 调色盘：只在原画模式显示（胶片模式有胶片影调，不上盘）。
              v1.21.0 改小：照苹果的盘做成 140dp 小方块 + 点阵网格，居中；
              上面是风格行（‹ 风格名 ›，左右滑或点箭头换风格）。
              v1.22.0 再改小：盘 108dp，删强度滑杆（强度恒为 100），
@@ -998,8 +1026,8 @@
              12dp 间隙），右侧叠加按钮垂直居中（marginTop 46dp = (128-36)/2）。
              盘下：色调 / 色彩两个数值居中（紧挨着盘，一看就知道是盘的值）；
              滑杆下：「强度」名称 + 数值（紧挨着滑杆，一看就知道是滑杆的值）。
-             盘面方向提示（明亮 / 深沉 / 淡雅 / 浓郁）和默认值标记
-             由 PalettePadView 自己画。
+             盘面默认值标记由 PalettePadView 自己画；方向提示四个字
+             （明亮 / 深沉 / 淡雅 / 浓郁）2026-12-09 去掉了。
              v1.44.1：中下改成三列式（左 72dp 滑杆+强度 / 中 152dp 盘+数值 /
              右 72dp 叠加），不再把强度行叠在数值行上面画——1.44.0 的叠层
              加上 RollingNumberView 过宽（minEms=4 按 em 算出 56dp），
@@ -1028,53 +1056,10 @@
             android:layout_marginEnd="12dp"
             android:visibility="gone">
 
-            <!-- 顶行：风格入口（左）+ 复位（右）。
-                 v1.61.0：给这一行真实的布局高度（36dp，文字垂直居中），
-                 不再是贴着取景框底沿的一行薄字；和取景框之间留明确
-                 但紧凑的间距（顶行 marginTop 4dp），和盘之间 4dp。
-                 整块仍底部锚定，快门位置不动。 -->
-            <RelativeLayout
-                android:id="@+id/film_palette_top_row"
-                android:layout_width="match_parent"
-                android:layout_height="36dp"
-                android:layout_alignParentTop="true"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp">
-
-                <TextView
-                    android:id="@+id/film_palette_style_button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:text="标准 ▾"
-                    android:textSize="13sp"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/film_text_primary"
-                    android:background="@drawable/film_capsule_inactive_bg"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:contentDescription="@string/film_palette_style_choose"/>
-
-                <TextView
-                    android:id="@+id/film_palette_reset_button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:text="@string/film_palette_reset"
-                    android:textSize="12sp"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/film_text_secondary"
-                    android:background="@drawable/film_capsule_inactive_bg"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:contentDescription="@string/film_palette_reset"/>
-            </RelativeLayout>
+            <!-- 2026-12-09：顶行去掉了（左「风格名 ▾」+ 右「复位」两个文字，
+                 lin 截图反馈要去除）。换风格改走左右滑数值行，
+                 复位改走长按数值行，功能都在，顶行入口不在了。
+                 整块仍底部锚定，快门位置不动；三列式直接顶到块顶。 -->
 
             <!-- v1.44.1 三列式布局：左（滑杆+强度）、中（盘+色调/色彩）、右（叠加），
                  每列一个垂直 LinearLayout，互不重叠。
@@ -1087,7 +1072,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_centerHorizontal="true"
-                android:layout_below="@id/film_palette_top_row"
                 android:orientation="horizontal">
 
                 <!-- 左列：滑杆 + 强度（72dp，和滑杆同宽）。 -->
@@ -1232,10 +1216,15 @@
                          v1.61.0：再减重一档——字 14→13sp、内边距 10/6→8/5dp，
                          启用态的橙边改半透明（见 updateOverlayButtonBackground），
                          不让橙字+橙图标+实橙边同时强烈强调；“叠加”两字完整显示。 -->
+                    <!-- 2026-12-12 截图点评：叠加/镜头两按钮统一基底（深灰底 +
+                         细边，启用变橙边，代码里同一套背景）和最小尺寸，
+                         不再一个有框一个没框。 -->
                     <TextView
                         android:id="@+id/film_palette_overlay"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:minWidth="56dp"
+                        android:minHeight="48dp"
                         android:text="@string/film_palette_overlay"
                         android:textSize="13sp"
                         android:fontFamily="monospace"
@@ -1250,12 +1239,35 @@
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="5dp"/>
 
+                    <!-- 2026-12-11 镜头按钮：和叠加按钮同款（图标在上、文字在下），
+                         放在叠加按钮下方；有镜头时文字变“黑柔 1/4”这种当前状态。 -->
+                    <TextView
+                        android:id="@+id/film_lens_button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="56dp"
+                        android:minHeight="48dp"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/lens_button"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/film_text_primary"
+                        android:drawableTop="@drawable/ic_lens"
+                        android:drawablePadding="4dp"
+                        android:gravity="center"
+                        android:singleLine="true"
+                        android:includeFontPadding="false"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="5dp"/>
+
                 </LinearLayout>
             </LinearLayout>
 
         </RelativeLayout>
 
-        <!-- v1.19.0 模式收纳：相机滑动栏改成两个收纳按钮（原画模式 / 相机模式）。
+        <!-- v1.19.0 模式收纳：相机滑动栏改成两个收纳按钮（原画模式 / 胶片模式）。
              v1.40.0：模式行搬到取景框顶部去了（小药丸），容器里只剩选择器；
              原画模式时参数行隐藏（色温/曝光/自动都是胶片管线的，原画不上管线）。 -->
         <LinearLayout
@@ -1265,17 +1277,37 @@
             android:layout_above="@id/three_buttons"
             android:orientation="vertical">
 
+            <!-- 2026-12-11 胶片模式入口先选滤镜：挑选时才显示（见 MainActivity.refreshFilmPickUI），
+                 预览框不显示画面、快门行藏起，只留药丸 + 这行提示 + 下面的选择器。 -->
+            <TextView
+                android:id="@+id/film_pick_prompt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:gravity="center"
+                android:text="@string/film_pick_prompt"
+                android:textSize="14sp"
+                android:textColor="@color/film_text_secondary"
+                android:visibility="gone" />
+
             <!-- v1.3 胶片选择行：横滑一排相机卡片，条目由代码按 FilmLooks.ALL 生成。
                  高 96dp：卡通 40dp + 代号 + 影调小字 + 上下各 6dp 内边距刚好放下；
                  48dp 时影调小字会被裁掉，12 台以后靠小字区分必须完整显示
                  v1.40.0：marginBottom 8→40dp——模式行搬走后底栏空出来的地方，
                  一半给快门上移，一半留在这里当选择器和快门之间的呼吸空间，
-                 相机模式下取景框到参数行的距离和原来保持一致。 -->
+                 胶片模式下取景框到参数行的距离和原来保持一致。
+                 2026-12-12 第二轮点评：卡片放大 1.3 倍（100→130dp 宽），
+                 行高 96→124dp 跟着放。
+                 2026-12-13 重叠修复：行高涨了 28dp 但 marginBottom 没收回，
+                 底部栈（快门+选择器+参数行）整体长高，参数 chip 压进取景框
+                 底部、遮住焦段条 mm 小字（焦段条锚取景框底、参数行锚底部栈，
+                 两者无约束关系）。marginBottom 40→12dp，124+12=136dp 与放大前
+                 96+40 总高一致，恢复原设计几何；卡片到快门仍留 12dp 呼吸。 -->
             <HorizontalScrollView
                 android:id="@+id/film_selector"
                 android:layout_width="match_parent"
-                android:layout_height="96dp"
-                android:layout_marginBottom="40dp"
+                android:layout_height="124dp"
+                android:layout_marginBottom="12dp"
                 android:scrollbars="none"
                 android:overScrollMode="never"
                 android:visibility="gone">
@@ -1289,8 +1321,8 @@
 
                     <View
                         android:id="@+id/film_selector_indicator"
-                        android:layout_width="100dp"
-                        android:layout_height="84dp"
+                        android:layout_width="130dp"
+                        android:layout_height="112dp"
                         android:background="@drawable/film_selector_indicator"
                         android:visibility="invisible" />
 
@@ -1307,139 +1339,6 @@
 
             </HorizontalScrollView>
 
-            <!-- v1.72.0 AI 风格选择：只在 AI 模式显示（选择器和参数行都藏了，
-                 这块就是 lin 截图里那片空地方）。
-                 上面一行小字标签，中间 3 个 pill 按钮（暖调/冷调/鲜艳），
-                 下面一行当前风格。按钮 48dp 高、12dp 圆角（M 档），每个带一个
-                 小色点暗示口味；未选中是控件底 + 主文字色，选中是强调橙填充 +
-                 白字；再点已选中的按钮回到自然（默认）。整个块高约 96dp，
-                 和选择器（96dp）同高，快门行位置基本不动。 -->
-            <LinearLayout
-                android:id="@+id/ai_style_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="40dp"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/ai_style_label"
-                    android:textSize="12sp"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/film_text_secondary" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginEnd="16dp"
-                    android:orientation="horizontal">
-
-                    <LinearLayout
-                        android:id="@+id/ai_style_warm"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/ai_style_button_bg"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <View
-                            android:layout_width="10dp"
-                            android:layout_height="10dp"
-                            android:background="@drawable/ai_style_dot_warm" />
-
-                        <TextView
-                            android:id="@+id/ai_style_warm_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="@string/ai_style_warm"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="@color/film_text_primary" />
-
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/ai_style_cool"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/ai_style_button_bg"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <View
-                            android:layout_width="10dp"
-                            android:layout_height="10dp"
-                            android:background="@drawable/ai_style_dot_cool" />
-
-                        <TextView
-                            android:id="@+id/ai_style_cool_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="@string/ai_style_cool"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="@color/film_text_primary" />
-
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/ai_style_vivid"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/ai_style_button_bg"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <View
-                            android:layout_width="10dp"
-                            android:layout_height="10dp"
-                            android:background="@drawable/ai_style_dot_vivid" />
-
-                        <TextView
-                            android:id="@+id/ai_style_vivid_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="@string/ai_style_vivid"
-                            android:textSize="14sp"
-                            android:fontFamily="monospace"
-                            android:textColor="@color/film_text_primary" />
-
-                    </LinearLayout>
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/ai_style_current"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="8dp"
-                    android:text="当前风格：自然"
-                    android:textSize="12sp"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/film_text_secondary" />
-
-            </LinearLayout>
 
         </LinearLayout>
 
@@ -1639,18 +1538,22 @@
 
         </FrameLayout>
 
+        <!-- 2026-12-12 截图点评：顶栏左右统一——48dp 点击区 + 40dp 半透明圆底
+             （film_top_button_bg），和右上闪光灯同款；原来左上是 35dp 小药丸底、
+             右上没底。箭头图标直接用 dropdown，打开设置时整钮旋转 180°（圆底
+             旋转看不出来，箭头照常翻）。 -->
         <ImageButton
             android:id="@+id/settings_option"
             android:layout_alignParentTop="true"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:visibility="gone"
             tools:visibility="visible"
-            android:paddingHorizontal="16dp"
-            android:background="@null"
-            android:src="@drawable/settings_icon"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/film_top_button_bg"
+            android:src="@drawable/dropdown"
             android:contentDescription="@string/settings"/>
 
         <!-- v1.11：闪光灯按钮移到右上角（和左上角齿轮对称），图标 + 状态小字；
@@ -1670,7 +1573,7 @@
             android:gravity="center"
             android:clickable="true"
             android:focusable="true"
-            android:background="?actionBarItemBackground"
+            android:background="@drawable/film_top_button_bg"
             android:contentDescription="@string/flash_off">
 
             <ImageView
@@ -1901,5 +1804,16 @@
         </LinearLayout>
 
     </RelativeLayout>
+
+    <!-- 2026-12-12 镜头面板（非模态）：普通覆盖面板（不用
+         BottomSheetBehavior，见 LensPickerSheet 注释），无遮罩，
+         选镜头时预览实时可见、选中不关面板；内容由 LensPickerSheet
+         代码生成。默认 GONE，打开时才 VISIBLE。 -->
+    <FrameLayout
+        android:id="@+id/lens_sheet_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:visibility="gone" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

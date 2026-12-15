@@ -1,51 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.65.0 DAZZ 风格快门（布局里的初始占位，和运行时 camera_shutter 同款，
-     只是小一号 72dp，免得冷启动那一瞬间先闪一下旧的白按钮）。
-     外 72dp 银环 → 56dp 深灰细圈 → 52dp 红心。 -->
+<!-- 布局里的初始占位，和运行时 camera_shutter 同款（2026-12-12 改扁平
+     白环 + 品牌橙内圆），只是小一号 72dp，免得冷启动闪一下旧样子。
+     外 72dp 白环 → 内 54dp 橙圆。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <gradient
-                android:angle="270"
-                android:endColor="#8C8C8C"
-                android:startColor="@color/film_text_primary"
-                android:type="linear" />
-            <stroke
-                android:width="1dp"
-                android:color="#6E6E6E" />
+            <solid android:color="@color/film_text_primary" />
             <size
                 android:width="72dp"
                 android:height="72dp" />
         </shape>
     </item>
     <item
-        android:bottom="8dp"
-        android:left="8dp"
-        android:right="8dp"
-        android:top="8dp">
+        android:bottom="9dp"
+        android:left="9dp"
+        android:right="9dp"
+        android:top="9dp">
         <shape android:shape="oval">
-            <solid android:color="#1F1F1F" />
+            <solid android:color="@color/film_accent" />
             <size
-                android:width="56dp"
-                android:height="56dp" />
-        </shape>
-    </item>
-    <item
-        android:bottom="10dp"
-        android:left="10dp"
-        android:right="10dp"
-        android:top="10dp">
-        <shape android:shape="oval">
-            <gradient
-                android:centerX="0.5"
-                android:centerY="0.42"
-                android:endColor="#DF1A0F"
-                android:gradientRadius="26dp"
-                android:startColor="#FF5148"
-                android:type="radial" />
-            <size
-                android:width="52dp"
-                android:height="52dp" />
+                android:width="54dp"
+                android:height="54dp" />
         </shape>
     </item>
 </layer-list>

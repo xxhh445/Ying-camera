@@ -216,38 +216,31 @@
     <!-- v1.2 色温 / 曝光参数条 -->
     <string name="film_param_temp">色温</string>
     <string name="film_param_exp">曝光</string>
-    <string name="film_param_film">当前</string>
+    <!-- 2026-12-12 截图点评：参数行第一颗 chip 原来只写「当前」，含义不明；
+         改成标签「胶片」+ 当前胶片代号（代码里填），点按仍是滚动定位当前胶片。 -->
+    <string name="film_param_film">胶片</string>
+    <string name="film_param_device">相机</string>
     <string name="film_param_auto">自动</string>
     <string name="film_mode_original">原画模式</string>
-    <string name="film_mode_camera">相机模式</string>
-    <!-- v1.44.0 模式药丸文案简化：只显示“原画 / 相机”，无障碍名称仍用完整模式名 -->
+    <string name="film_mode_camera">胶片模式</string>
+    <string name="film_mode_device">相机模式</string>
+    <!-- v1.44.0 模式药丸文案简化：只显示“原画 / 胶片”，无障碍名称仍用完整模式名 -->
     <string name="film_mode_original_short">原画</string>
-    <string name="film_mode_camera_short">相机</string>
-    <string name="film_mode_ai">AI 模式</string>
-    <string name="film_mode_ai_short">AI</string>
-    <!-- v1.69.0 AI 修图 -->
-    <string name="ai_keep_original_auto">AI 模式需要底片，已自动开启“保留底片”</string>
-    <string name="ai_processing">AI 修图处理中…</string>
-    <string name="ai_analyzing">AI 正在修图中</string>
-    <string name="ai_failed">AI 修图失败，请重试</string>
-    <string name="ai_busy">AI 修图中，请稍候</string>
-    <string name="ai_applied">已保留 AI 修图效果</string>
-    <string name="ai_keep">保留修好的</string>
-    <string name="ai_keep_original">还是原片</string>
-    <string name="ai_intensity">强度 %1$d%%</string>
-    <string name="ai_compare_hint">点图片切换查看原片 / 修后，按住图片看原片、松手回修后</string>
-    <string name="ai_retouch">AI 修图</string>
-    <!-- v1.72.0 AI 风格选择（AI 模式取景框下方的空地方） -->
-    <string name="ai_style_label">AI 风格</string>
-    <string name="ai_style_warm">暖调</string>
-    <string name="ai_style_cool">冷调</string>
-    <string name="ai_style_vivid">鲜艳</string>
-    <string name="ai_style_current">当前风格：%1$s</string>
-    <string name="ai_style_downloading">下载中…</string>
-    <string name="ai_style_download_failed">风格模型下载失败，请检查网络后重试</string>
+    <string name="film_mode_camera_short">胶片</string>
+    <string name="film_mode_device_short">相机</string>
+    <!-- 2026-12-11 胶片模式入口：先选滤镜再出预览时的提示 -->
+    <string name="film_pick_prompt">选一卷胶片，开始拍摄</string>
+    <string name="film_favorite_added">已收藏 %1$s</string>
+    <string name="film_favorite_removed">已取消收藏 %1$s</string>
     <string name="film_palette_reset">复位</string>
     <string name="film_palette_reset_done">已复位</string>
     <string name="film_palette_overlay">叠加</string>
+    <!-- 2026-12-11 镜头滤镜：原画模式叠加按钮下方的「镜头」按钮 + 底部弹窗 -->
+    <string name="lens_button">镜头</string>
+    <string name="lens_sheet_title">镜头</string>
+    <string name="lens_off">关</string>
+    <string name="lens_done">完成</string>
+    <string name="lens_thumb_desc">%1$s效果示意图</string>
     <!-- v1.44.0 摄影风格选择面板 -->
     <string name="film_palette_style_title">摄影风格</string>
     <string name="film_palette_style_choose">选择摄影风格</string>
@@ -259,8 +252,9 @@
     <string name="film_settings_group_view">取景辅助</string>
     <string name="film_settings_group_process">成片处理</string>
     <string name="film_settings_group_save">保存</string>
-    <string name="film_settings_watermark">水印</string>
-    <string name="film_settings_watermark_sub">成片右下角打当前相机名字</string>
+    <string name="film_settings_date_stamp">日期戳</string>
+    <string name="film_settings_date_stamp_sub">开则所有模式成片右下角都打橙色日期</string>
+    <string name="film_settings_credits">胶片 LUT：spektrafilm（CC BY-SA 4.0）；相机仿真：G\u0027MIC / Pat David CLUT（CC BY-SA 4.0）</string>
     <string name="film_settings_face_brighten">人像保护</string>
     <string name="film_settings_face_brighten_sub">检测到人脸时只调整脸部亮度</string>
     <string name="film_settings_face_box">人脸识别框</string>
@@ -272,7 +266,7 @@
     <string name="film_settings_crop_frame_sub">取景时显示当前焦段的裁切框</string>
     <string name="film_settings_location">保存位置信息</string>
     <string name="film_settings_keep_original">保留底片</string>
-    <string name="film_settings_keep_original_sub">相机模式多存一张底片，相册里可重新换相机；占用更多空间</string>
+    <string name="film_settings_keep_original_sub">胶片模式多存一张底片，相册里可重新换胶片；占用更多空间</string>
     <string name="film_temp_auto">自动</string>
     <string name="film_temp_daylight">日光</string>
     <string name="film_temp_cool">冷光</string>
@@ -281,7 +275,7 @@
     <string name="album_title">相册</string>
     <string name="album_empty">拍的第一张照片会出现在这里</string>
     <!-- v1.45.0：首次提示改成brief定稿的文案（主句 + 次级说明）。 -->
-    <string name="album_first_tip">照片保存在「影」内。卸载 App 会清除这些照片，重要照片请先导出到系统相册。\n\n已导出到系统相册的照片不受影响。</string>
+    <string name="album_first_tip">照片保存在「Y cam」内。卸载 App 会清除这些照片，重要照片请先保存到系统相册。\n\n已保存到系统相册的照片不受影响。</string>
     <string name="album_first_tip_ok">知道了</string>
     <string name="album_count_format">共 %1$d 张 · 已用 %2$s</string>
     <!-- v1.45.0：日期头里的数量（“3 张”，和日期分开两级显示）。 -->
@@ -292,21 +286,28 @@
     <string name="album_select_all">全选</string>
     <string name="album_deselect_all">取消全选</string>
     <string name="album_exit_selection">退出多选</string>
-    <string name="album_export">导出</string>
-    <!-- v1.46.0：isExported 只是历史导出记录，没法确认系统相册副本还在，
-         所以常驻状态改叫“曾导出”，不假装已确认。刚导完那一下的 Toast
-         仍用“已导出到系统相册”（那是刚发生的事实）。 -->
-    <string name="album_exported_label">曾导出</string>
-    <string name="album_exporting">导出中…</string>
-    <string name="album_exported_toast">已导出到系统相册</string>
-    <string name="album_exported_format">已导出 %1$d 张到系统相册</string>
-    <string name="album_export_failed">导出失败</string>
+    <!-- 2026-12-12 截图点评：「导出」实际就是保存到系统相册，改名说清，
+         不再和「分享」混淆。 -->
+    <string name="album_export">保存到相册</string>
+    <!-- v1.46.0：isExported 只是历史保存记录，没法确认系统相册副本还在，
+         所以常驻状态改叫“曾保存”，不假装已确认。刚存完那一下的 Toast
+         仍用“已保存到系统相册”（那是刚发生的事实）。 -->
+    <string name="album_exported_label">已保存</string>
+    <string name="album_exporting">保存中…</string>
+    <string name="album_exported_toast">已保存到系统相册</string>
+    <string name="album_exported_format">已保存 %1$d 张到系统相册</string>
+    <string name="album_export_failed">保存失败</string>
+    <!-- 2026-12-12 截图点评：相册顶部筛选（全部 / 胶片 / 原画 / 收藏）。 -->
+    <string name="album_filter_all">全部</string>
+    <string name="album_filter_film">胶片</string>
+    <string name="album_filter_original">原画</string>
+    <string name="album_filter_empty">这个分类下还没有照片</string>
     <string name="album_delete">删除</string>
     <string name="album_deleted">已删除</string>
     <string name="album_deleted_exported_kept">已删除，系统相册里的那份还在</string>
     <string name="album_delete_confirm">删除后无法恢复，确定删除吗？</string>
     <!-- v1.45.0：删除确认改成brief定稿（只删影内的，系统那份保留）。 -->
-    <string name="album_delete_confirm_exported">仅删除「影」内的照片，已导出到系统相册的副本会保留。确定删除吗？</string>
+    <string name="album_delete_confirm_exported">仅删除「Y cam」内的照片，已保存到系统相册的副本会保留。确定删除吗？</string>
     <string name="album_favorite">收藏</string>
     <string name="album_favorited">已收藏</string>
     <string name="album_share">分享</string>
@@ -315,16 +316,17 @@
     <!-- v1.46.0：详情信息区第一行右侧的小标签（中性深灰底 + 次级文字）。 -->
     <string name="album_detail_has_negative">有底片</string>
     <string name="album_detail_no_negative">无底片</string>
-    <string name="album_edit_camera">相机</string>
+    <string name="album_edit_camera">胶片</string>
     <string name="album_edit_frame">相框</string>
     <string name="album_edit_cancel">取消</string>
     <string name="album_edit_done">完成</string>
     <!-- v1.45.0：无底片提示改成brief定稿（不能换影调、仍可加相框）。 -->
-    <string name="album_edit_no_negative">此照片未保留底片，无法更换影调；仍可添加相框。</string>
+    <string name="album_edit_no_negative">此照片未保留底片，不能更换胶片；仍可添加相框。</string>
     <string name="album_frame_none">无</string>
-    <string name="album_frame_white">白边</string>
+    <string name="album_frame_filmstrip">胶片条</string>
+    <string name="album_frame_caption">底部题字</string>
     <string name="album_frame_polaroid">拍立得</string>
-    <string name="album_frame_sprocket">胶片齿孔</string>
+    <string name="album_frame_peelapart">撕拉片</string>
     <string name="album_refilter_processing">正在换滤镜，请稍等</string>
     <string name="album_refilter_failed">换滤镜失败</string>
     <string name="album_refilter_done">已换成 %1$s</string>

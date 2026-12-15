@@ -44,12 +44,17 @@ object ThumbnailLoader {
 
     /**
      * v1.38.0 相册 v2：带相框的加载（详情页看图用）。
-     * 相框画在解码后的图上再缓存（缓存 key 里带 frameId，换框不串图）；
-     * frameId 为空或 "none" 时和原来一样。网格缩略图不传 frameId，不带框。
+     * 相框画在解码后的图上再缓存（缓存 key 里带 frameId 和 edgeText，
+     * 同一张照片换胶片改了下条文字时不串图）；
+     * frameId 为空或不是已实现的相框（FILMSTRIP/CAPTION）时和原来一样。网格缩略图不传 frameId，不带框。
+     * [edgeText] 是下条要印的胶片名（调用方用 FrameRenderer.edgeTextFor 算好）。
      */
-    fun load(path: String, imageView: ImageView, reqW: Int, reqH: Int, frameId: String?) {
+    fun load(
+        path: String, imageView: ImageView, reqW: Int, reqH: Int,
+        frameId: String?, edgeText: String? = null,
+    ) {
         val frame = if (FrameRenderer.isNone(frameId)) FrameRenderer.NONE else frameId!!
-        val key = "$path|$reqW|$reqH|$frame"
+        val key = "$path|$reqW|$reqH|$frame|$edgeText"
         cache.get(key)?.let {
             imageView.setImageBitmap(it)
             return
@@ -59,7 +64,7 @@ object ThumbnailLoader {
         executor.execute {
             var bmp = decodeSampled(path, reqW, reqH) ?: return@execute
             if (frame != FrameRenderer.NONE) {
-                val framed = FrameRenderer.apply(bmp, frame)
+                val framed = FrameRenderer.apply(bmp, frame, edgeText)
                 if (framed !== bmp) bmp.recycle()
                 bmp = framed
             }

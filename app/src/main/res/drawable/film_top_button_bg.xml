@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-12-12 截图点评：顶栏按钮统一底——48dp 点击区里居中一个 40dp
+     半透明黑圆（四边各内缩 4dp），左上设置箭头和右上闪光灯共用，
+     不再一个有底一个没底。带淡白涟漪，涟漪按圆轮廓裁切。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item
+        android:left="4dp"
+        android:top="4dp"
+        android:right="4dp"
+        android:bottom="4dp">
+        <shape android:shape="oval">
+            <solid android:color="#66000000" />
+        </shape>
+    </item>
+</ripple>

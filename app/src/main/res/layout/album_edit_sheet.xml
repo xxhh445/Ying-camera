@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- v1.38.0 相册 v2：编辑面板（BottomSheetDialog）。
-     上面是预览（换相机时用降采样底片重跑管线），中间换相机（14 台横向滑），
-     下面选相框（无 / 白边 / 拍立得 / 胶片齿孔），底部取消 / 完成。
-     没留底片时相机那行置灰、只写一句提示，相框照常用。 -->
+     上面是预览（换相机时用降采样底片重跑管线），中间换胶片（21 卷横向滑），
+     下面选相框（无 / 胶片条 / 底部题字，带效果缩略图），底部取消 / 完成。
+     没留底片时胶片区折叠成一行锁提示，相框照常用。
+     2026-12-12 第二轮点评：预览 260→380dp 放大（左右黑边收窄，
+     无底片时代码再放大到 460dp 用折叠省出的高度）；无底片不再整块
+     置灰占两成屏高，折叠成一行；取消/完成改描边 + 橙实心成对按钮，
+     和详情页同高同圆角。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -11,19 +15,19 @@
     android:paddingStart="16dp"
     android:paddingEnd="16dp"
     android:paddingTop="12dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="16dp">
 
-    <!-- 预览 -->
+    <!-- 预览：fitCenter，3:4 照片在框里居中；框越高图越宽、黑边越窄。 -->
     <ImageView
         android:id="@+id/edit_preview"
         android:layout_width="match_parent"
-        android:layout_height="260dp"
+        android:layout_height="380dp"
         android:scaleType="fitCenter"
         android:background="#000000" />
 
-    <!-- 换相机：标题 + 14 台横向卡片（卡通 + 代号 + 影调，见 EditPhotoSheet）。
-         v1.45.0：卡片复用拍摄页样式，标题加粗更清楚。 -->
+    <!-- 换胶片：标题 + 21 卷横向卡片（卡通 + 代号 + 影调，见 EditPhotoSheet）。 -->
     <TextView
+        android:id="@+id/edit_camera_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/album_edit_camera"
@@ -34,6 +38,7 @@
         android:paddingBottom="8dp" />
 
     <HorizontalScrollView
+        android:id="@+id/edit_camera_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:scrollbars="none">
@@ -45,19 +50,37 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- 没底片的提示（有底片时隐藏）：整句说明原因 + 相框仍可用。
-         只置灰相机行（见 EditPhotoSheet 的 alpha 0.5），不灰整页，相框照常。 -->
-    <TextView
+    <!-- 没底片时胶片区折叠成这一行（锁 + 一句说明），有底片时隐藏。
+         提示用中性灰，不用橙色（橙色留给选中态和主按钮，提示不是警告）。 -->
+    <LinearLayout
         android:id="@+id/edit_no_negative"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/album_edit_no_negative"
-        android:textSize="13sp"
-        android:textColor="@color/film_accent"
-        android:paddingTop="8dp"
-        android:visibility="gone" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="16dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone">
 
-    <!-- 选相框：标题 + 4 个选项（无 / 白边 / 拍立得 / 胶片齿孔），独立成组。 -->    <TextView
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/ic_lock"
+            android:tint="@color/film_text_secondary"
+            android:scaleType="fitCenter"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/album_edit_no_negative"
+            android:textSize="13sp"
+            android:textColor="@color/film_text_secondary" />
+    </LinearLayout>
+
+    <!-- 选相框：标题 + 3 个选项（无 / 胶片条 / 底部题字），带效果缩略图。 -->
+    <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/album_edit_frame"
@@ -79,59 +102,40 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- v1.69.0 AI 修图：只有留了底片的照片才显示（没底片时隐藏），
-         点了先关面板，再走同一套 AI 流程（同意框 → 对比浮层 → 保留才写回）。 -->
-    <TextView
-        android:id="@+id/edit_ai_retouch"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="48dp"
-        android:gravity="center"
-        android:text="@string/ai_retouch"
-        android:textSize="15sp"
-        android:textColor="@color/film_accent"
-        android:paddingVertical="12dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:background="?attr/selectableItemBackground"
-        android:visibility="gone" />
-
-    <!-- 取消 / 完成 -->
+    <!-- 取消 / 完成：描边次按钮 + 橙实心主按钮，和详情页同高（48dp）
+         同圆角（8dp），等宽平分。 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="48dp"
         android:orientation="horizontal"
-        android:gravity="end"
-        android:paddingTop="16dp">
+        android:layout_marginTop="16dp">
 
         <TextView
             android:id="@+id/edit_cancel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
             android:gravity="center"
             android:text="@string/album_edit_cancel"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textColor="@color/film_text_primary"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="10dp"
             android:clickable="true"
             android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
+            android:background="@drawable/album_secondary_button_bg" />
 
         <TextView
             android:id="@+id/edit_done"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
             android:gravity="center"
             android:text="@string/album_edit_done"
-            android:textSize="15sp"
-            android:textColor="@color/film_accent"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="10dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="@color/film_bg"
             android:clickable="true"
             android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
+            android:background="@drawable/album_primary_button_bg" />
     </LinearLayout>
 </LinearLayout>

@@ -25,13 +25,15 @@
          而是给它一个名字，和其他裸 hex 一起收进 colors.xml。 -->
     <color name="film_text_faint">#C8C8C8</color>
     <color name="film_accent">#F28B45</color>
+    <!-- 2026-12-12 截图点评：模式药丸未选中字——原来 #929292 压在亮画面上
+         看不清，改成 80% 白（#CC + 主文字 #F2F2F2），选中仍是品牌橙。 -->
+    <color name="film_text_unselected">#CCF2F2F2</color>
+    <!-- 2026-12-12 截图点评：详情页辅助文字（日期/尺寸/底片标签）提亮到
+         #9A9A9A，原来次级灰 #929292 在黑底上偏暗。 -->
+    <color name="film_text_detail_aux">#9A9A9A</color>
     <!-- v1.44.0：选中卡片的轻微背景提亮（10% 白），和 1dp 橙边 + 橙字一起
          表达选中态；未选中卡片不压暗，只靠透明底区分。 -->
     <color name="film_selected_bg">#1AFFFFFF</color>
     <!-- v1.45.0：删除确认按钮的危险色（只在确认对话框里用，平时按钮不红）。 -->
     <color name="album_danger">#FF5252</color>
-    <!-- v1.72.0 AI 风格按钮上的小色点：暖调暖金、冷调冷蓝、鲜艳品红。 -->
-    <color name="ai_style_dot_warm">#E8A33D</color>
-    <color name="ai_style_dot_cool">#7FB2E5</color>
-    <color name="ai_style_dot_vivid">#E06BA8</color>
 </resources>

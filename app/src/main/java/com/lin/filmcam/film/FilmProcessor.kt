@@ -190,7 +190,9 @@ object FilmProcessor {
         tempKelvin: Int? = null,
         exposureEv: Float = 0f,
         lut: CubeLut? = null,
-        watermarkText: String? = null,
+        // 2026-12-13 日期戳（全局开关）：右下橙色等宽日期，
+        // 拍照/重套时由调用方按全局开关 FilmController.dateStampEnabled 决定。
+        dateStamp: Boolean = false,
         faceMask: FloatArray? = null,
         faceMaskW: Int = 0,
         faceMaskH: Int = 0,
@@ -271,6 +273,15 @@ object FilmProcessor {
             glow.recycle()
         }
 
+        // ---- 3.5 柔光（2026-12-13 相机滤镜）：亮部（>0.55）提取模糊后
+        //      中性色 SCREEN 叠回，强度 = profile.glowStrength。
+        //      和离线对照渲染同一公式：bright = clip((a-0.55)/0.45) 模糊，
+        //      out = 1-(1-a)(1-glow*strength)。光晕是暖色高光晕开，
+        //      柔光是整片亮部一起发雾，两者可叠加（四台相机只开柔光）。 ----
+        if (profile.glowStrength > 0f) {
+            applyGlow(bmp, profile.glowStrength)
+        }
+
         // ---- 4. 漏光 ----
         if (profile.lightLeakStrength > 0f) {
             val leak = generateLightLeak(bmp.width, bmp.height, seed)
@@ -293,34 +304,73 @@ object FilmProcessor {
             bmp = unsharpMask(bmp, radius, profile.sharpenAmount * sharpenBoost)
         }
 
-        // ---- 6. 相机名水印：右下角打当前胶片机名字（测试期反馈用）。
-        // 最后一步做，盖在所有影调之上，字不被颗粒/暗角吃掉。 ----
-        if (!watermarkText.isNullOrBlank()) {
-            bmp = drawWatermark(bmp, watermarkText)
+        // ---- 6. 日期戳（2026-12-13 全局开关）：右下橙色等宽日期。
+        // 相机名水印同日已移除，日期戳直接落右下角正常位置。 ----
+        if (dateStamp) {
+            bmp = drawDateStamp(bmp, captureDate)
         }
 
         return bmp
     }
 
     /**
-     * 右下角打一行相机名（如“FXN R · 富士暖调”）：等宽字体、暖白、带一点阴影，
-     * 在亮底和暗底上都读得出来。字号和边距按长边缩放，4096px 图字高约 68px。
+     * 柔光：1/4 分辨率提取亮部（每通道 clip((c-0.55)/0.45)），
+     * BlurBitmap 模糊后按强度 SCREEN 叠回全图。原地画在 [bmp] 上。
      */
-    private fun drawWatermark(bmp: Bitmap, text: String): Bitmap {
-        val out = bmp.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = android.graphics.Canvas(out)
-        val longSide = maxOf(out.width, out.height).toFloat()
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF2F2F2.toInt() // 暖白，和 film_text_primary 同色（v1.71.0 token 收敛）
-            alpha = 230
-            textSize = longSide / 60f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setShadowLayer(longSide / 400f, 0f, longSide / 800f, 0xCC000000.toInt())
+    private fun applyGlow(bmp: Bitmap, strength: Float) {
+        val smallW = (bmp.width / 4).coerceAtLeast(1)
+        val smallH = (bmp.height / 4).coerceAtLeast(1)
+        val small = Bitmap.createScaledBitmap(bmp, smallW, smallH, true)
+        val pixels = IntArray(smallW * smallH)
+        small.getPixels(pixels, 0, smallW, 0, 0, smallW, smallH)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            fun bright(c: Int): Int =
+                (((c / 255f - 0.55f) / 0.45f).coerceIn(0f, 1f) * 255f).roundToInt()
+            pixels[i] = (0xFF shl 24) or
+                (bright((p shr 16) and 0xFF) shl 16) or
+                (bright((p shr 8) and 0xFF) shl 8) or
+                bright(p and 0xFF)
         }
-        val pad = longSide * 0.02f
-        val textWidth = paint.measureText(text)
-        val x = out.width - pad - textWidth
-        // baseline：底部留 pad + 一点下行空间
+        small.setPixels(pixels, 0, smallW, 0, 0, smallW, smallH)
+        val glow = BlurBitmap[small]
+        small.recycle()
+        val canvas = Canvas(bmp)
+        val paint = Paint().apply {
+            alpha = (strength * 255f).roundToInt().coerceIn(0, 255)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            isFilterBitmap = true
+        }
+        canvas.drawBitmap(glow, null, RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), paint)
+        glow.recycle()
+    }
+
+    /**
+     * 右下角打橙色日期戳（如“2026 / 12 / 13”，理光/一次性相机打的
+     * 那种）：等宽字体、橙色 #FF8C28（离线对照图同色）、带一点阴影。
+     * 字号按短边缩放（短边 4.5%），和离线渲染（300px 宽图 15px 字）
+     * 观感一致。
+     */
+    /**
+     * 给任意位图打日期戳（原画模式无胶片管线时 ImageSaver 直接调这里；
+     * 胶片管线内走 process 的 dateStamp 参数，同一套绘制）。
+     * 输入位图会被回收，返回新位图。
+     */
+    fun applyDateStamp(bmp: Bitmap, date: Date): Bitmap = drawDateStamp(bmp, date)
+
+    private fun drawDateStamp(bmp: Bitmap, date: Date): Bitmap {
+        val out = bmp.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(out)
+        val shortSide = minOf(out.width, out.height).toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFF8C28.toInt()
+            textSize = shortSide * 0.045f
+            typeface = Typeface.MONOSPACE
+            setShadowLayer(shortSide / 300f, 0f, shortSide / 600f, 0x99000000.toInt())
+        }
+        val text = SimpleDateFormat("yyyy / MM / dd", Locale.US).format(date)
+        val pad = shortSide * 0.035f
+        val x = out.width - pad - paint.measureText(text)
         val y = out.height - pad - paint.descent()
         canvas.drawText(text, x, y, paint)
         bmp.recycle()

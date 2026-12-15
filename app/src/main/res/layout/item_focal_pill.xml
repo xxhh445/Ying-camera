@@ -29,12 +29,14 @@
         android:paddingHorizontal="4dp"
         android:paddingVertical="4dp">
 
+        <!-- 2026-12-12 截图点评：焦段数字不用等宽字体（像代码），改无衬线 +
+             tabular figures（tnum），数字等宽对齐但字形和中文搭。 -->
         <TextView
             android:id="@+id/focal_pill_ratio"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="14sp"
-            android:fontFamily="monospace"
+            android:fontFeatureSettings="tnum"
             android:textColor="@color/film_text_primary"
             android:singleLine="true"/>
 
@@ -45,7 +47,7 @@
             android:minHeight="12dp"
             android:gravity="center"
             android:textSize="10sp"
-            android:fontFamily="monospace"
+            android:fontFeatureSettings="tnum"
             android:textColor="@color/film_text_faint"
             android:singleLine="true"/>
     </LinearLayout>

@@ -34,13 +34,21 @@ import kotlin.math.pow
  * 和 CPU 三线性插值的结果最大误差 1.5e-07）。
  *
  * 只在 Android 13+（API 33，RuntimeShader）可用；低版本回落到原来的
- * 色罩近似（applyFilmPreview 里的 filmTint）。参数化档案（无 LUT 的
- * CCD R / GRD R / Inst C / LEICA / HASSELBLAD）也走色罩近似。
+ * 色罩近似（applyFilmPreview 里的 filmTint）。参数化档案（无 LUT 的）
+ * 也走色罩近似；留下的 21 卷都有 LUT。
  */
 object LutPreviewEffect {
     private const val TAG = "LutPreviewEffect"
 
-    /** AGSL：色温/曝光增益 → 3D LUT 三线性插值。 */
+    /**
+     * AGSL：色温/曝光增益 → 3D LUT 三线性插值 → 相机特性（柔光/边缘软）。
+     * 柔光/边缘软（2026-12-13 四台相机）：8 点环采样原图平均成模糊色，
+     * 同样过一遍 LUT（颜色和成片一致），再按保存管线同一公式叠：
+     * 边缘软 = 按半径往模糊色混（GOLD 塑料镜头）；柔光 = 模糊色的
+     * 亮部 clip((c-0.55)/0.45) 按强度 SCREEN 叠回。uGlow/uEdgeSoft
+     * 为 0 时整段跳过，普通胶片预览不变。模糊半径按预览宽缩放，
+     * 是单环近似（成片是真高斯模糊），取景器看个大概、以成片为准。
+     */
     private const val SHADER = """
         uniform shader inputShader;
         uniform shader lutShader;
@@ -48,6 +56,9 @@ object LutPreviewEffect {
         uniform float tempGainR;
         uniform float tempGainB;
         uniform float expGain;
+        uniform float2 uSize;
+        uniform float uGlow;
+        uniform float uEdgeSoft;
 
         half3 lutSample(float r, float g, float b) {
             float u = (r + g * lutSize) + 0.5;
@@ -55,10 +66,8 @@ object LutPreviewEffect {
             return lutShader.eval(float2(u, v)).rgb;
         }
 
-        half4 main(float2 fragCoord) {
-            half4 c = inputShader.eval(fragCoord);
-            float3 rgb = c.rgb * float3(tempGainR, 1.0, tempGainB) * expGain;
-            rgb = clamp(rgb, 0.0, 1.0);
+        half3 applyLut(float3 rgbIn) {
+            float3 rgb = clamp(rgbIn * float3(tempGainR, 1.0, tempGainB) * expGain, 0.0, 1.0);
             float N = lutSize;
             float3 p = rgb * (N - 1.0);
             float3 p0 = floor(p);
@@ -78,7 +87,35 @@ object LutPreviewEffect {
             half3 c11 = mix(c011, c111, f.r);
             half3 c0 = mix(c00, c10, f.g);
             half3 c1 = mix(c01, c11, f.g);
-            half3 out_ = mix(c0, c1, f.b);
+            return mix(c0, c1, f.b);
+        }
+
+        half4 main(float2 fragCoord) {
+            half4 c = inputShader.eval(fragCoord);
+            half3 out_ = applyLut(c.rgb);
+            if (uGlow > 0.0 || uEdgeSoft > 0.0) {
+                float r = max(uSize.x, uSize.y) * 0.006;
+                float3 blur = float3(0.0);
+                blur += inputShader.eval(fragCoord + float2(r, 0.0)).rgb;
+                blur += inputShader.eval(fragCoord + float2(-r, 0.0)).rgb;
+                blur += inputShader.eval(fragCoord + float2(0.0, r)).rgb;
+                blur += inputShader.eval(fragCoord + float2(0.0, -r)).rgb;
+                blur += inputShader.eval(fragCoord + float2(0.7071 * r, 0.7071 * r)).rgb;
+                blur += inputShader.eval(fragCoord + float2(-0.7071 * r, 0.7071 * r)).rgb;
+                blur += inputShader.eval(fragCoord + float2(0.7071 * r, -0.7071 * r)).rgb;
+                blur += inputShader.eval(fragCoord + float2(-0.7071 * r, -0.7071 * r)).rgb;
+                half3 lutBlur = applyLut(blur * 0.125);
+                if (uEdgeSoft > 0.0) {
+                    float2 d = (fragCoord - uSize * 0.5) / (uSize * 0.5);
+                    float rr = clamp(dot(d, d) * 0.5, 0.0, 1.0);
+                    float k = smoothstep(0.15, 0.85, rr) * uEdgeSoft;
+                    out_ = mix(out_, lutBlur, k);
+                }
+                if (uGlow > 0.0) {
+                    half3 bright = clamp((lutBlur - 0.55) / 0.45, 0.0, 1.0);
+                    out_ = 1.0 - (1.0 - out_) * (1.0 - bright * uGlow);
+                }
+            }
             return half4(out_, c.a);
         }
     """
@@ -142,6 +179,11 @@ object LutPreviewEffect {
         lutAsset: String?,
         tempKelvin: Int?,
         exposureEv: Float,
+        // 2026-12-13 相机特性预览：柔光/边缘软强度 + 预览尺寸（算半径/半径归一）。
+        glowStrength: Float = 0f,
+        edgeSoft: Float = 0f,
+        previewWidth: Int = 0,
+        previewHeight: Int = 0,
     ): RenderEffect? {
         if (lutAsset == null) return null
         val lutBitmap = loadLutBitmap(context, lutAsset) ?: return null
@@ -164,6 +206,13 @@ object LutPreviewEffect {
             shader.setFloatUniform("tempGainR", tempGainR)
             shader.setFloatUniform("tempGainB", tempGainB)
             shader.setFloatUniform("expGain", expGain)
+            shader.setFloatUniform(
+                "uSize",
+                previewWidth.coerceAtLeast(1).toFloat(),
+                previewHeight.coerceAtLeast(1).toFloat(),
+            )
+            shader.setFloatUniform("uGlow", glowStrength)
+            shader.setFloatUniform("uEdgeSoft", edgeSoft)
             shader.setInputShader(
                 "lutShader",
                 BitmapShader(
@@ -194,8 +243,13 @@ object LutPreviewEffect {
         lutAsset: String?,
         tempKelvin: Int?,
         exposureEv: Float,
+        glowStrength: Float = 0f,
+        edgeSoft: Float = 0f,
     ): Boolean {
-        val effect = buildEffect(context, lutAsset, tempKelvin, exposureEv)
+        val effect = buildEffect(
+            context, lutAsset, tempKelvin, exposureEv,
+            glowStrength, edgeSoft, previewView.width, previewView.height,
+        )
         if (effect == null) {
             previewView.setRenderEffect(null)
             return false

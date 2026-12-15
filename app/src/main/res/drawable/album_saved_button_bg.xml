@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-12-12 第二轮点评：详情页「已保存」按钮底——深灰实心，
+     和未保存的橙色主按钮（album_primary_button_bg）拉开，
+     一眼看出这张已经保存过了。圆角 8dp 与主按钮一致。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#22FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#292A2D" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+</ripple>

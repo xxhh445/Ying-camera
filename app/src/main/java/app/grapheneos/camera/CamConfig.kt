@@ -1956,10 +1956,28 @@ class CamConfig(private val mActivity: MainActivity) {
         // 预览和拍照不受影响。
         if (!isQRMode && !isVideoMode) {
             val faceMeteringAnalyzer = FaceMeteringAnalyzer(mActivity)
+            // 2026-12-11 功耗（第 4 项）：检测输入降到 720p 级——只改这路
+            // ImageAnalysis 的分辨率选择器；Preview 的 builder 在上面是
+            // 另一个独立的 Builder（只配了宽高比），完全不动，取景器清晰度
+            // 不受影响。尺寸按当前宽高比取（4:3 用 960×720，16:9 用
+            // 1280×720）；CLOSEST_LOWER_THEN_HIGHER 优先取更低的，设备
+            // 给不出时再取最接近的更高档。
+            val faceAnalysisSize = if (aspectRatio == AspectRatio.RATIO_16_9) {
+                Size(1280, 720)
+            } else {
+                Size(960, 720)
+            }
             val faceImageAnalysis = ImageAnalysis.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
-                        .setAspectRatioStrategy(aspectRatioStrategy).build()
+                        .setAspectRatioStrategy(aspectRatioStrategy)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                faceAnalysisSize,
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                            ),
+                        )
+                        .build()
                 )
                 .setOutputImageRotationEnabled(true)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)

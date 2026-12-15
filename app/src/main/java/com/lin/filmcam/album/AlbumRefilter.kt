@@ -11,6 +11,8 @@ import app.grapheneos.camera.capturer.ImageSaver
 import com.lin.filmcam.film.CubeLut
 import com.lin.filmcam.film.FilmProcessor
 import com.lin.filmcam.film.FilmProfile
+import com.lin.filmcam.film.LensProcessor
+import com.lin.filmcam.film.Lenses
 import com.lin.filmcam.film.Palette
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -91,14 +93,15 @@ object AlbumRefilter {
             }
             var bitmap = FilmProcessor.rotateIfNeeded(
                 FilmProcessor.decodeCapped(origBytes, maxDim), degrees)
-            val tone = newProfile.cameraTone
-            val watermarkText =
-                if (tone.isBlank()) newProfile.cameraCode
-                else "${newProfile.cameraCode} · $tone"
+            // 日期戳（2026-12-13 全局开关）：重套/导出按开关当前状态，
+            // 日期用拍摄日期。
+            val dateStampPref = context
+                .getSharedPreferences("film_prefs", Context.MODE_PRIVATE)
+                .getBoolean("date_stamp", false)
             bitmap = FilmProcessor.process(
                 bitmap, newProfile, Date(photo.takenAt),
                 lut = loadLut(context, newProfile.lutAsset),
-                watermarkText = watermarkText,
+                dateStamp = dateStampPref,
             )
             // 调色盘：胶片在前、盘在后，和拍照一样；盘不起作用时跳过。
             val warmth = warmthForStyle(photo.paletteStyleId)
@@ -108,6 +111,15 @@ object AlbumRefilter {
                 bitmap = applyPalette(
                     bitmap, photo.paletteTone, photo.paletteColor,
                     photo.paletteIntensity, warmth)
+            }
+            // 镜头（2026-12-11）：配方里记的镜头跟着保留、重新套用；
+            // 顺序和拍照一样（胶片 → 调色盘 → 镜头），在编码之前。
+            val lensSelection = EditRecipe.lensSelection(photo.editRecipe)
+                ?.let { (lensId, levelId) -> Lenses.selection(lensId, levelId) }
+            if (lensSelection != null) {
+                val lensBitmap = LensProcessor.apply(bitmap, lensSelection)
+                if (lensBitmap !== bitmap) bitmap.recycle()
+                bitmap = lensBitmap
             }
             encodeBitmapWithExif(
                 context, bitmap, srcExif, jpegQuality,
@@ -132,7 +144,8 @@ object AlbumRefilter {
             val srcExif = ExifInterface(ByteArrayInputStream(srcBytes))
             // 成片已经是转正过的（方向标签是 1），直接解码就行。
             var bitmap = FilmProcessor.decodeCapped(srcBytes)
-            val framed = FrameRenderer.apply(bitmap, frameId)
+            val framed = FrameRenderer.apply(
+                bitmap, frameId, FrameRenderer.edgeTextFor(photo.cameraId))
             if (framed !== bitmap) bitmap.recycle()
             // EXIF 的 UserComment 原样保留（在拷贝标签表里没有，单独传）。
             val comment = srcExif.getAttribute(ExifInterface.TAG_USER_COMMENT)
